@@ -124,6 +124,11 @@
 - (void)windowControllerDidLoadNib:(NSWindowController *)controller
 {
     [super windowControllerDidLoadNib: controller];
+    // The app reopens the last-used calculator itself (see
+    // applicationOpenUntitledFile: / ReloadFiles); without this, macOS's
+    // own window state restoration also fires and adds a second, blank
+    // window it has no way to reconstruct the KML skin for.
+    [[controller window] setRestorable: NO];
     CalcBackend *backend = [CalcBackend sharedBackend];
     [backend setCalcView: calcView];
     [backend finishInitWithViewContainer:[controller window]
@@ -390,6 +395,19 @@
             doc.fileType = fileType;
         }
     }
+}
+
+// The .kml extension collides system-wide with Apple/Google's public.kml /
+// com.google.earth.kml UTI, which macOS prefers over our own com.dw.emu48-kml
+// declaration (UTTypeCreatePreferredIdentifierForTag always picks the system
+// type). Decide by extension instead of trusting the system's preferred UTI,
+// or every Emu48 skin file fails to open with a generic "could not be opened".
+- (NSString *)typeForContentsOfURL:(NSURL *)absoluteURL error:(NSError **)outError
+{
+    NSString *extension = [[absoluteURL pathExtension] lowercaseString];
+    if ([extension isEqualToString: @"kml"])
+        return @"com.dw.emu48-kml";
+    return [super typeForContentsOfURL:absoluteURL error:outError];
 }
 
 - (id)openDocumentWithContentsOfURL:(NSURL *)absoluteURL display:(BOOL)displayDocument error:(NSError **)aOutError

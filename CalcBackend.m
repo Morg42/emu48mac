@@ -383,10 +383,14 @@ CalcBackend *gSharedCalcBackend = nil;
 
 - (BOOL)ClipButton:(CalcPoint)aPoint forId:(unsigned)nId
 {
-	return (pButton[nId].nOx<=aPoint.x)
-        && (pButton[nId].nOy<=aPoint.y)
-        && (aPoint.x<(pButton[nId].nOx+pButton[nId].nCx))
-        && (aPoint.y<(pButton[nId].nOy+pButton[nId].nCy));
+    // aPoint is in window space (post background crop); nOx/nOy are raw KML
+    // offsets in the uncropped bitmap's space, same as the Background/Lcd
+    // offsets -- subtract the crop origin or every click misses its target.
+    CalcPoint bgOrigin = [[state kml] background].origin;
+	return ((pButton[nId].nOx-bgOrigin.x)<=aPoint.x)
+        && ((pButton[nId].nOy-bgOrigin.y)<=aPoint.y)
+        && (aPoint.x<(pButton[nId].nOx-bgOrigin.x+pButton[nId].nCx))
+        && (aPoint.y<(pButton[nId].nOy-bgOrigin.y+pButton[nId].nCy));
 }
 
 - (void)DrawButton:(unsigned)nId

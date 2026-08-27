@@ -116,6 +116,15 @@ VOID UpdateWindowStatus(VOID){}
     [self populateNewCalcMenu];
 }
 
+// The app already reopens the last-used calculator itself, in
+// applicationOpenUntitledFile: below (governed by the ReloadFiles pref).
+// Without this, macOS's own window state restoration runs too and adds a
+// second, blank window it can't reconstruct the KML skin for.
+- (BOOL)applicationSupportsSecureRestorableState:(NSApplication *)app
+{
+    return NO;
+}
+
 - (void)applicationDidBecomeActive:(NSNotification *)aNotification
 {
     [[[self prefController] prefModel] performSelector:@selector(refreshCalculators:) withObject:nil afterDelay:0.0];

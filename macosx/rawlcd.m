@@ -69,6 +69,18 @@ extern CHIPSET Chipset;
     [self BuildPattern];
     [self InitColors: aColors];
     [self SetGrayscaleMode: NO];
+
+    // The pixel buffer starts as zeroed (pure black) memory, and UpdateMain/
+    // UpdateMenu/RefreshDisp0 all skip painting while the display is off, so
+    // without this the screen shows raw black instead of the calculator's
+    // idle/powered-off tint until the ROM's first real display write.
+    {
+        RGBQUAD *dp = (RGBQUAD *)lcd;
+        RGBQUAD off = LcdColors[0];
+        UINT n = LCD_ROW * SCREENHEIGHT;
+        while (n--) *dp++ = off;
+    }
+
     return self;
 }
 
@@ -181,20 +193,23 @@ extern CHIPSET Chipset;
 {
     [super drawRect:rect]; //++
 
-    NSRect dstRect = rect;
-    rect.origin.x /= lcdScale;
-    rect.origin.y /= lcdScale;
-    rect.size.width  /= lcdScale;
-    rect.size.height /= lcdScale;
+    // Ignore the passed-in dirty rect and always draw the full buffer to the
+    // view's own bounds. Under layer-backing, AppKit has been observed to
+    // invoke this with a rect from the wrong coordinate space entirely (the
+    // window's full frame, offset by this view's own origin) rather than
+    // this view's local bounds -- scaling that bogus rect down by lcdScale
+    // pulls in the LCD_ROW padding columns past the real 131px display
+    // width, drawing past the skin's screen bezel. The buffer is tiny
+    // (144x64px) so a full redraw every time costs nothing.
+    NSRect dstRect = [self bounds];
+    NSRect srcRect = NSMakeRect(0., 0., 131., (CGFloat)SCREENHEIGHT);
     // Real calculator doesn't do antialiasing so we don't either
     [[NSGraphicsContext currentContext] setImageInterpolation: NSImageInterpolationNone];
-//++    [img drawInRect:dstRect fromRect:rect operation:NSCompositeCopy fraction:1.0];
-//++
     NSBitmapImageRep * imgRep = (NSBitmapImageRep*)[[img representations] objectAtIndex: 0];
     NSDictionary * dict = [NSDictionary dictionary];
     NSData * imageData = [imgRep representationUsingType: NSBitmapImageFileTypePNG properties: dict];
     NSImage * img2 = [[NSImage alloc] initWithData:(NSData *)imageData];
-    [img2 drawInRect:dstRect fromRect:rect operation:NSCompositingOperationCopy fraction:1.0];
+    [img2 drawInRect:dstRect fromRect:srcRect operation:NSCompositingOperationCopy fraction:1.0];
     [img2 release];
 }
 

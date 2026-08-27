@@ -180,7 +180,17 @@ NSDictionary *vkmap = NULL;
 
 - (void)drawRect:(NSRect)aRect
 {
-    [mainBitmap drawAtPoint:mainBitmapOrigin fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1.0];
+    // mainBitmapOrigin (KML Background "Offset") is a crop origin into the
+    // source art, top-left based -- skin bitmaps are commonly larger than
+    // the declared window Size, e.g. JEMAC.BMP is 330x720 for a 322x701
+    // window. Crop to the view's size rather than drawing the full bitmap
+    // shifted by the offset, or the art is pushed right/down out of frame.
+    NSRect viewBounds = [self bounds];
+    NSRect srcRect = NSMakeRect(mainBitmapOrigin.x,
+                                 [mainBitmap size].height - mainBitmapOrigin.y - viewBounds.size.height,
+                                 viewBounds.size.width,
+                                 viewBounds.size.height);
+    [mainBitmap drawInRect:viewBounds fromRect:srcRect operation:NSCompositingOperationCopy fraction:1.0];
 
     CalcImage *annunciator = mainBitmap;
     int i;
@@ -203,6 +213,11 @@ NSDictionary *vkmap = NULL;
     }
 
     NSRect displayButtonRect = drawingButtonRect;
+    // Button "up" offset doubles as both the source sprite position within
+    // mainBitmap (bitmap space) and the on-screen destination (window
+    // space); only the destination needs the background crop subtracted.
+    displayButtonRect.origin.x -= mainBitmapOrigin.x;
+    displayButtonRect.origin.y -= mainBitmapOrigin.y;
     displayButtonRect.origin.y = [self bounds].size.height - displayButtonRect.origin.y - displayButtonRect.size.height;
     if (NSIntersectsRect(aRect, displayButtonRect))
     {
@@ -304,7 +319,6 @@ NSDictionary *vkmap = NULL;
     [mainBitmap release];
     mainBitmap = [aImage retain];
     mainBitmapOrigin = aOrigin;
-    mainBitmapOrigin.y = [self bounds].size.height - [mainBitmap size].height - mainBitmapOrigin.y;
 }
 
 - (CalcImage *)mainBitmap
@@ -319,6 +333,11 @@ NSDictionary *vkmap = NULL;
     [lcd removeFromSuperviewWithoutNeedingDisplay];
     lcd = aLcd;
     [self addSubview: lcd]; // retains it
+    // KML element offsets (Lcd/Button/Annunciator) are all relative to the
+    // raw skin bitmap, same as Background; subtract the crop origin to land
+    // in window space, matching the Windows engine's "x0 - nBackgroundX".
+    origin.x -= mainBitmapOrigin.x;
+    origin.y -= mainBitmapOrigin.y;
     origin.y = [self bounds].size.height - [lcd bounds].size.height - origin.y;
     [lcd setFrameOrigin:origin];
 }
@@ -354,6 +373,11 @@ NSDictionary *vkmap = NULL;
     }
     else
     {
+        // Off-state offset is the on-screen destination (window space);
+        // the on-state offset above is a source sprite position in
+        // mainBitmap (bitmap space) and must stay unadjusted.
+        aRect.origin.x -= mainBitmapOrigin.x;
+        aRect.origin.y -= mainBitmapOrigin.y;
         aRect.origin.y = [self bounds].size.height - aRect.origin.y - aRect.size.height;
         annunciatorOff[nId] = aRect;
     }
