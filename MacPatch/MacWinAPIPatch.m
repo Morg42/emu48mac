@@ -411,8 +411,14 @@ DWORD WaitForSingleObject(HANDLE eventId, int timeout)
 
 void Sleep(int ms)
 {
-    [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: (ms / 1000.0)]];
-//    [NSThread sleepUntilDate: [NSDate dateWithTimeIntervalSinceNow: (ms / 1000.0)]];
+    // Win32 Sleep() genuinely blocks the calling thread; it does not pump
+    // messages. The previous implementation ran the current run loop
+    // instead, which on the main thread (e.g. inside KeyboardEvent's 50ms
+    // post-keypress debounce, called synchronously from PressButton:/
+    // ReleaseButton:) let new mouse/key events dispatch reentrantly mid-
+    // sleep -- rapid keypresses could interleave with an in-flight one
+    // instead of queuing, producing dropped/delayed input.
+    [NSThread sleepForTimeInterval: (ms / 1000.0)];
 }
 
 

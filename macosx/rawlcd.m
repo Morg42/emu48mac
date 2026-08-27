@@ -14,6 +14,7 @@
 #import "EMU48.H"
 #import "IO.H"
 #import "stack.h"
+#import <QuartzCore/QuartzCore.h>
 
 extern CHIPSET Chipset;
 
@@ -47,6 +48,18 @@ extern CHIPSET Chipset;
     CGSize size = computeLCDSize(lcdScale);
     NSRect frame = NSMakeRect(0, 0, size.width, size.height);
     self = [super initWithFrame:frame];
+
+    // Under layer-backing, AppKit has been observed to invoke drawRect:
+    // with an invalidation rect from the wrong coordinate space entirely
+    // (the window's full frame, offset by this view's own origin, rather
+    // than this view's local bounds). That corrupts the graphics context's
+    // clip region before drawRect: code ever runs, silently discarding
+    // otherwise-correct drawing. Bypass drawRect:/setNeedsDisplay: for this
+    // view entirely and push pixels straight to the backing layer instead.
+    [self setWantsLayer: YES];
+    self.layer.magnificationFilter = kCAFilterNearest; // no antialiasing, matches the real calculator
+    self.layer.contentsGravity = kCAGravityResize;      // stretch the small buffer to lcdScale
+
     NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nil pixelsWide:LCD_ROW pixelsHigh:SCREENHEIGHT bitsPerSample:8 samplesPerPixel:3 hasAlpha:NO isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:4*8];
 
     if (rep)
@@ -80,8 +93,44 @@ extern CHIPSET Chipset;
         UINT n = LCD_ROW * SCREENHEIGHT;
         while (n--) *dp++ = off;
     }
+    [self flushToLayer];
 
     return self;
+}
+
+// Pushes the current pixel buffer to the backing layer. Cheap enough to call
+// unconditionally on every update -- the buffer is tiny (144x64px) -- and
+// sidesteps the drawRect:/clip-region issue described above entirely.
+//
+// Builds the CGImage directly from the live `lcd` pointer via a fresh
+// CGDataProvider every call, rather than going through NSImage/
+// NSBitmapImageRep's -CGImage(ForProposedRect:) accessors. Those are
+// documented to cache their rendered representation; since `lcd` is a raw
+// pointer into the bitmap rep's backing store that we mutate directly
+// (bypassing any of NSImage's own change-notification/invalidation), that
+// cache was never refreshed and every flush kept showing the buffer's state
+// from the very first call.
+- (void)flushToLayer
+{
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, lcd, LCD_ROW * SCREENHEIGHT * 4, NULL);
+    CGImageRef fullImage = CGImageCreate(LCD_ROW, SCREENHEIGHT, 8, 32, LCD_ROW * 4, colorSpace,
+                                          kCGBitmapByteOrderDefault | kCGImageAlphaNoneSkipLast,
+                                          provider, NULL, false, kCGRenderingIntentDefault);
+    CGDataProviderRelease(provider);
+    CGColorSpaceRelease(colorSpace);
+    if (!fullImage)
+        return;
+    // The backing buffer is LCD_ROW (144) wide for word-alignment, but only
+    // the first 131 columns are real display content -- crop the padding
+    // out, or contentsGravity stretches it back into the visible area.
+    CGImageRef cropped = CGImageCreateWithImageInRect(fullImage, CGRectMake(0, 0, 131, SCREENHEIGHT));
+    CGImageRelease(fullImage);
+    if (cropped)
+    {
+        self.layer.contents = (__bridge id)cropped;
+        CGImageRelease(cropped);
+    }
 }
 
 - (void)dealloc
@@ -135,6 +184,16 @@ extern CHIPSET Chipset;
         LcdColors[i].rgbGreen += ((int) c.rgbGreen - (int) b.rgbGreen) * nCAdj[i] / nCAdj[nColors];
         LcdColors[i].rgbBlue  += ((int) c.rgbBlue  - (int) b.rgbBlue)  * nCAdj[i] / nCAdj[nColors];
     }
+
+    // Pixel colors are baked into the buffer at write time from whatever
+    // LcdColors was current then (e.g. forced to the "off" palette above
+    // while DON was still 0 during early boot). Changing contrast here
+    // doesn't retroactively recolor anything already written, so without
+    // a full re-render, content written before contrast was finalized
+    // stays stuck showing background-only colors indefinitely.
+    [self UpdateMain];
+    [self UpdateMenu];
+    [self RefreshDisp0];
 }
 
 - (void)InitColors:(NSDictionary *)aColors
@@ -189,30 +248,6 @@ extern CHIPSET Chipset;
     return YES;
 }
 
-- (void)drawRect:(NSRect)rect
-{
-    [super drawRect:rect]; //++
-
-    // Ignore the passed-in dirty rect and always draw the full buffer to the
-    // view's own bounds. Under layer-backing, AppKit has been observed to
-    // invoke this with a rect from the wrong coordinate space entirely (the
-    // window's full frame, offset by this view's own origin) rather than
-    // this view's local bounds -- scaling that bogus rect down by lcdScale
-    // pulls in the LCD_ROW padding columns past the real 131px display
-    // width, drawing past the skin's screen bezel. The buffer is tiny
-    // (144x64px) so a full redraw every time costs nothing.
-    NSRect dstRect = [self bounds];
-    NSRect srcRect = NSMakeRect(0., 0., 131., (CGFloat)SCREENHEIGHT);
-    // Real calculator doesn't do antialiasing so we don't either
-    [[NSGraphicsContext currentContext] setImageInterpolation: NSImageInterpolationNone];
-    NSBitmapImageRep * imgRep = (NSBitmapImageRep*)[[img representations] objectAtIndex: 0];
-    NSDictionary * dict = [NSDictionary dictionary];
-    NSData * imageData = [imgRep representationUsingType: NSBitmapImageFileTypePNG properties: dict];
-    NSImage * img2 = [[NSImage alloc] initWithData:(NSData *)imageData];
-    [img2 drawInRect:dstRect fromRect:srcRect operation:NSCompositingOperationCopy fraction:1.0];
-    [img2 release];
-}
-
 - (void)UpdateMain
 {
 	UINT  x, y;
@@ -254,7 +289,7 @@ extern CHIPSET Chipset;
 
     // BitBlt: destbuf, xdest, ydest, wdest, hdest,
     // srcbuf, xsrc, ysrc, op (copy)
-    [self setNeedsDisplayInRect: NSMakeRect(0., (SCREENHEIGHT-Chipset.d0size-MAINSCREENHEIGHT)*lcdScale, 131.*lcdScale, MAINSCREENHEIGHT*lcdScale)];
+    [self flushToLayer];
 }
 
 - (void)UpdateMenu
@@ -298,7 +333,7 @@ extern CHIPSET Chipset;
         if (grayscale) gp+=(36-34)*4;
         d+=34;
     }
-    [self setNeedsDisplayInRect: NSMakeRect(0., (SCREENHEIGHT-MAINSCREENHEIGHT-Chipset.d0size-MENUHEIGHT)*lcdScale, 131.*lcdScale, MENUHEIGHT*lcdScale)];
+    [self flushToLayer];
 }
 
 - (void)RefreshDisp0
@@ -337,7 +372,7 @@ extern CHIPSET Chipset;
 		}
 		d+=34;
 	}
-    [self setNeedsDisplayInRect: NSMakeRect(0., (SCREENHEIGHT-Chipset.d0size)*lcdScale, 131.*lcdScale, Chipset.d0size*lcdScale)];
+    [self flushToLayer];
 }
 
 - (void)WriteToMain:(CalcLCDWriteArgument *)args
@@ -405,6 +440,16 @@ extern CHIPSET Chipset;
 		} else p+=4;
 	}
 	if (y==y0) y++;
+
+	// Unlike UpdateMain/RefreshDisp0, incremental writes never invalidated
+	// the view themselves -- they relied entirely on the ~30Hz periodic
+	// timer (StartDisplay's uLcdTimerId) catching up. That timer stops as
+	// soon as the CPU reaches SHUTDN, which can race ahead of the last
+	// writes finishing (e.g. the boot-time "memory lost" prompt), leaving
+	// fully-written content sitting in the buffer but never flushed to
+	// screen. The buffer is tiny, so redraw unconditionally rather than
+	// try to get the touched-rows rect exactly right.
+	[self flushToLayer];
 }
 
 - (void)WriteToMenu:(CalcLCDWriteArgument *)args
@@ -470,6 +515,11 @@ extern CHIPSET Chipset;
 		} else p+=4;
 	}
 	if (y==y0) y++;
+
+	// See WriteToMain: -- incremental writes must flush themselves rather
+	// than rely solely on the periodic display timer, which can stop
+	// (CPU reaching SHUTDN) before catching a just-completed write.
+	[self flushToLayer];
 }
 
 //- (NSDragOperation)draggingSourceOperationMaskForLocal:(BOOL)isLocal

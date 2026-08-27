@@ -717,43 +717,81 @@ NSDictionary *vkmap = NULL;
 @end
 
 
+// CpuReset() (Core/MOPS.C) calls UpdateContrast() synchronously during
+// document load, on the main thread, before the CPU emulation thread even
+// exists -- dispatch_sync to the main queue from the main thread deadlocks,
+// so route every call through here instead of dispatch_sync directly.
+static void RunOnMainThreadSync(dispatch_block_t block)
+{
+    if ([NSThread isMainThread])
+        block();
+    else
+        dispatch_sync(dispatch_get_main_queue(), block);
+}
+
+// These bridge functions are called from the CPU emulation thread (see
+// WorkerThread in Core/ENGINE.C), not the main thread, but end up calling
+// setNeedsDisplay(InRect)/setNeedsDisplay: on the LCD view via UpdateMain/
+// UpdateMenu/RefreshDisp0/WriteToMain/WriteToMenu -- AppKit view
+// invalidation is main-thread-only, so called directly like this it's
+// silently unreliable: the pixel buffer (plain memory) gets updated fine,
+// but the screen never reliably repaints. StartDisplayGray/UpdateAnnunciators
+// already dispatch correctly below; these need the same treatment.
+// waitUntilDone:YES is required, not just for ordering: WriteToMain/
+// WriteToMenu read through a raw pointer into the caller's data that isn't
+// guaranteed to stay valid once this function returns.
+
 VOID UpdateContrast(BYTE byContrast)
 {
-    [SharedView UpdateContrast: byContrast];
+    RunOnMainThreadSync(^{
+        [SharedView UpdateContrast: byContrast];
+    });
 }
 
 VOID UpdateDisplayPointers(VOID)
 {
-    [SharedView UpdateDisplayPointers];
+    RunOnMainThreadSync(^{
+        [SharedView UpdateDisplayPointers];
+    });
 }
 
 VOID UpdateMainDisplay(VOID)
 {
-    [SharedView UpdateMainDisplay];
+    RunOnMainThreadSync(^{
+        [SharedView UpdateMainDisplay];
+    });
 }
 
 VOID UpdateMenuDisplay(VOID)
 {
-    [SharedView UpdateMenuDisplay];
+    RunOnMainThreadSync(^{
+        [SharedView UpdateMenuDisplay];
+    });
 }
 
 // CdB for HP: add header management
 VOID RefreshDisp0()
 {
-    [SharedView RefreshDisp0];
+    RunOnMainThreadSync(^{
+        [SharedView RefreshDisp0];
+    });
 }
 
 VOID WriteToMainDisplay(LPBYTE a, DWORD d, UINT s)
 {
     CalcLCDWriteArgument *args = [[CalcLCDWriteArgument alloc] initWithPointer:a offset:d count:s];
-    [SharedView WriteToMain: args];
+    RunOnMainThreadSync(^{
+        [SharedView WriteToMain: args];
+    });
     [args release];
 }
 
 VOID WriteToMenuDisplay(LPBYTE a, DWORD d, UINT s)
 {
     CalcLCDWriteArgument *args = [[CalcLCDWriteArgument alloc] initWithPointer:a offset:d count:s];
-    [SharedView WriteToMenu: args];
+    RunOnMainThreadSync(^{
+        [SharedView WriteToMenu: args];
+    });
     [args release];
 }
 

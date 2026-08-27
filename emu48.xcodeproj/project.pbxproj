@@ -29,6 +29,7 @@
 		CEA911360F809A0A0092B055 /* APPLE.C in Sources */ = {isa = PBXBuildFile; fileRef = CEA7D7F00F64EA3000FFFCB2 /* APPLE.C */; };
 		CEB14C350F7C7090006F561E /* files.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB14C330F7C7090006F561E /* files.m */; };
 		CEB5EBDD103E190B0003C6B3 /* OpenAL.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEB5EBDC103E190B0003C6B3 /* OpenAL.framework */; };
+		CF6FDFF5ED288F28E4D2185D /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 257666898437A6ED1800B76A /* QuartzCore.framework */; };
 		CEB8E6AF103F01A30023F4DB /* external.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB8E6AE103F01A30023F4DB /* external.m */; };
 		CEC00D3D100E9DE900F21A1F /* stack.m in Sources */ = {isa = PBXBuildFile; fileRef = CEC00D3C100E9DE900F21A1F /* stack.m */; };
 		CEC0CE421060EDB40014CD3E /* breakpoints_disabled.tiff in Resources */ = {isa = PBXBuildFile; fileRef = CEC0CE401060EDB40014CD3E /* breakpoints_disabled.tiff */; };
@@ -108,6 +109,7 @@
 		CEB14C330F7C7090006F561E /* files.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = files.m; sourceTree = "<group>"; };
 		CEB14C340F7C7090006F561E /* files.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = files.h; sourceTree = "<group>"; };
 		CEB5EBDC103E190B0003C6B3 /* OpenAL.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = OpenAL.framework; path = System/Library/Frameworks/OpenAL.framework; sourceTree = SDKROOT; };
+		257666898437A6ED1800B76A /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		CEB8E6AD103F01A30023F4DB /* external.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = external.h; sourceTree = "<group>"; };
 		CEB8E6AE103F01A30023F4DB /* external.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = external.m; sourceTree = "<group>"; };
 		CEBB14600F8ADB9F00F72D81 /* clear_log.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = clear_log.tiff; sourceTree = "<group>"; };
@@ -211,6 +213,7 @@
 			files = (
 				E5B21D2A0728F2370095F171 /* Cocoa.framework in Frameworks */,
 				CEB5EBDD103E190B0003C6B3 /* OpenAL.framework in Frameworks */,
+				CF6FDFF5ED288F28E4D2185D /* QuartzCore.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -222,6 +225,7 @@
 			children = (
 				1058C7A7FEA54F5311CA2CBB /* Cocoa.framework */,
 				CEB5EBDC103E190B0003C6B3 /* OpenAL.framework */,
+				257666898437A6ED1800B76A /* QuartzCore.framework */,
 			);
 			name = "Linked Frameworks";
 			sourceTree = "<group>";
