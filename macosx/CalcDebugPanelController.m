@@ -145,6 +145,10 @@
     if (self)
     {
         [self window];
+        // This nib's colors are static, archived circa 2009, pre-dating Dark
+        // Mode. Pin to Aqua so they resolve as intended instead of clashing
+        // with dynamic system colors under a dark system appearance.
+        [[self window] setAppearance: [NSAppearance appearanceNamed: NSAppearanceNameAqua]];
         [self fixInvisibleTableTextColor: [[self window] contentView]];
         [breakpointArrayController addObserver:self forKeyPath:@"arrangedObjects.enabled" options:0 context:nil];
         [self setWindowFrameAutosaveName: @"Debugger"];
