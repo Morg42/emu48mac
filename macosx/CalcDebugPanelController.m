@@ -215,6 +215,11 @@
                 if ([dataCell respondsToSelector:@selector(setDrawsBackground:)])
                     [(id)dataCell setDrawsBackground: NO];
             }
+            // Now that the whole panel is one uniform tone, the section
+            // titles ("Registers", "Memory", "Stack"...) have nothing to
+            // set them apart from the data below. A thin border around
+            // each pane gives the title somewhere to sit above.
+            [[tv enclosingScrollView] setBorderType: NSLineBorder];
         }
     }
     for (NSView *sub in [v subviews])
