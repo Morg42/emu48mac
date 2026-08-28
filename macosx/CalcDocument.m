@@ -152,19 +152,23 @@
             pos.y = Chipset.nPosY;
             [window setFrameOrigin:pos];
         }
-        // TODO(dev): drop before any public release -- testing convenience only.
-        // Pin new windows to a fixed spot on the right half of the rightmost
-        // display so several calculator windows don't pile up on top of each
-        // other, and stay clear of the Claude Desktop window on the left.
-        NSScreen *rightmost = [NSScreen mainScreen];
-        for (NSScreen *screen in [NSScreen screens])
+        // Dev/testing convenience, off by default -- launch with
+        // "-devPinWindow YES" (e.g. via Xcode scheme arguments) to pin new
+        // windows to the right half of the rightmost display, so several
+        // calculator windows don't pile up on top of each other during
+        // testing. Not meant for normal use.
+        if ([[NSUserDefaults standardUserDefaults] boolForKey:@"devPinWindow"])
         {
-            if (screen.frame.origin.x > rightmost.frame.origin.x)
-                rightmost = screen;
+            NSScreen *rightmost = [NSScreen mainScreen];
+            for (NSScreen *screen in [NSScreen screens])
+            {
+                if (screen.frame.origin.x > rightmost.frame.origin.x)
+                    rightmost = screen;
+            }
+            CGFloat xOffset = fmax(1400., rightmost.frame.size.width * 0.55);
+            NSPoint pinnedOrigin = NSMakePoint(rightmost.frame.origin.x + xOffset, rightmost.frame.origin.y + 400);
+            [window setFrameOrigin: pinnedOrigin];
         }
-        CGFloat xOffset = fmax(1400., rightmost.frame.size.width * 0.55);
-        NSPoint pinnedOrigin = NSMakePoint(rightmost.frame.origin.x + xOffset, rightmost.frame.origin.y + 400);
-        [window setFrameOrigin: pinnedOrigin];
     }
 }
 
