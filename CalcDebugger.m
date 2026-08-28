@@ -239,7 +239,7 @@ static NSString *RegToStr(BYTE *pReg, WORD wNib)
     NSMutableArray *result = [[NSMutableArray alloc] initWithCapacity: MAXREGISTERS];
 #if !TARGET_OS_IPHONE
     NSDictionary *attributes = [NSDictionary dictionaryWithObject:[NSColor redColor] forKey:NSForegroundColorAttributeName];
-    NSDictionary *normalAttributes = [NSDictionary dictionaryWithObject:[NSColor blackColor] forKey:NSForegroundColorAttributeName];
+    NSDictionary *normalAttributes = [NSDictionary dictionaryWithObject:[NSColor controlTextColor] forKey:NSForegroundColorAttributeName];
 #endif
 
 #if TARGET_OS_IPHONE

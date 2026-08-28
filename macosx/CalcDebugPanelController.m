@@ -145,7 +145,7 @@
     if (self)
     {
         [self window];
-        [self fixInvisibleTableTextColor: [[self window] contentView]];
+        [self makeDebuggerTablesFollowSystemAppearance: [[self window] contentView]];
         [breakpointArrayController addObserver:self forKeyPath:@"arrangedObjects.enabled" options:0 context:nil];
         [self setWindowFrameAutosaveName: @"Debugger"];
         [historyPanel     setFrameAutosaveName: @"History"];
@@ -186,28 +186,39 @@
     [debugController setContent: aDebugModel];
 }
 
-// The Code and Registers tables' unselected-row text draws using
-// controlTextColor, which resolves to white against their (also white) row
-// background in this window — invisible except when a row is selected.
-// Memory/Stack use a differently-bound column (displayPatternValue1) that
-// isn't affected. Force an explicit, always-visible color instead.
-- (void)fixInvisibleTableTextColor:(NSView *)v
+// The Code/Registers/Memory/Stack tables each paint an opaque, static white
+// background archived into the nib circa 2009, pre-dating Dark Mode. Code
+// and Registers additionally pick up controlTextColor (dynamic, tracks the
+// system appearance) for their unselected-row text, which resolves to white
+// against that static-white background -- invisible except once a row is
+// selected. Memory/Stack happen to have static-black text, so they look
+// fine by accident, but are just as unresponsive to Dark Mode.
+//
+// Stop each table from painting its own static background so the
+// appearance-adaptive NSVisualEffectView behind it shows through, and give
+// every column a dynamic system text color so it stays legible against
+// that background in both light and dark appearance.
+- (void)makeDebuggerTablesFollowSystemAppearance:(NSView *)v
 {
     if ([v isKindOfClass:[NSTableView class]])
     {
         NSTableView *tv = (NSTableView *)v;
-        if ([tv tag] == 128 || [tv tag] == 130)		// Code, Registers
+        NSArray<NSNumber *> *debuggerTableTags = @[@0, @128, @130, @131];	// Memory, Code, Registers, Stack
+        if ([debuggerTableTags containsObject: @([tv tag])])
         {
+            [tv setBackgroundColor: [NSColor clearColor]];
             for (NSTableColumn *col in [tv tableColumns])
             {
                 NSCell *dataCell = [col dataCell];
                 if ([dataCell respondsToSelector:@selector(setTextColor:)])
-                    [(id)dataCell setTextColor:[NSColor blackColor]];
+                    [(id)dataCell setTextColor: [NSColor controlTextColor]];
+                if ([dataCell respondsToSelector:@selector(setDrawsBackground:)])
+                    [(id)dataCell setDrawsBackground: NO];
             }
         }
     }
     for (NSView *sub in [v subviews])
-        [self fixInvisibleTableTextColor:sub];
+        [self makeDebuggerTablesFollowSystemAppearance:sub];
 }
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context
