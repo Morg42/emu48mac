@@ -145,6 +145,7 @@
     if (self)
     {
         [self window];
+        [self fixInvisibleTableTextColor: [[self window] contentView]];
         [breakpointArrayController addObserver:self forKeyPath:@"arrangedObjects.enabled" options:0 context:nil];
         [self setWindowFrameAutosaveName: @"Debugger"];
         [historyPanel     setFrameAutosaveName: @"History"];
@@ -176,6 +177,30 @@
 {
     debugModel = aDebugModel;
     [debugController setContent: aDebugModel];
+}
+
+// The Code and Registers tables' unselected-row text draws using
+// controlTextColor, which resolves to white against their (also white) row
+// background in this window — invisible except when a row is selected.
+// Memory/Stack use a differently-bound column (displayPatternValue1) that
+// isn't affected. Force an explicit, always-visible color instead.
+- (void)fixInvisibleTableTextColor:(NSView *)v
+{
+    if ([v isKindOfClass:[NSTableView class]])
+    {
+        NSTableView *tv = (NSTableView *)v;
+        if ([tv tag] == 128 || [tv tag] == 130)		// Code, Registers
+        {
+            for (NSTableColumn *col in [tv tableColumns])
+            {
+                NSCell *dataCell = [col dataCell];
+                if ([dataCell respondsToSelector:@selector(setTextColor:)])
+                    [(id)dataCell setTextColor:[NSColor blackColor]];
+            }
+        }
+    }
+    for (NSView *sub in [v subviews])
+        [self fixInvisibleTableTextColor:sub];
 }
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context

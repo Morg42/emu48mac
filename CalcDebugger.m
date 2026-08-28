@@ -239,12 +239,13 @@ static NSString *RegToStr(BYTE *pReg, WORD wNib)
     NSMutableArray *result = [[NSMutableArray alloc] initWithCapacity: MAXREGISTERS];
 #if !TARGET_OS_IPHONE
     NSDictionary *attributes = [NSDictionary dictionaryWithObject:[NSColor redColor] forKey:NSForegroundColorAttributeName];
+    NSDictionary *normalAttributes = [NSDictionary dictionaryWithObject:[NSColor blackColor] forKey:NSForegroundColorAttributeName];
 #endif
 
 #if TARGET_OS_IPHONE
     #define RegAddStr(s)    [result addObject:s]
 #else
-    #define RegAddStr(s)    [result addObject:[[[NSAttributedString alloc] initWithString:s attributes:(isUpdated?attributes:nil)] autorelease]]
+    #define RegAddStr(s)    [result addObject:[[[NSAttributedString alloc] initWithString:s attributes:(isUpdated?attributes:normalAttributes)] autorelease]]
 #endif
 
 #define RegCaseMem(x,f,w)  isUpdated=memcmp(x,Old##x,sizeof(x))!=0;\
