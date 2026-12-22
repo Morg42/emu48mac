@@ -4,6 +4,7 @@
 //
 //  Created by Da Woon Jung on Wed Feb 18 2004.
 //  Copyright (c) 2004 dwj. All rights reserved.
+//  Modified in 2026, see README.md.
 //
 
 #import "CalcDocument.h"
@@ -167,23 +168,6 @@ static NSString * const kLastCalculator = @"LastCalculator";
             pos.x = Chipset.nPosX;
             pos.y = Chipset.nPosY;
             [window setFrameOrigin:pos];
-        }
-        // Dev/testing convenience, off by default -- launch with
-        // "-devPinWindow YES" (e.g. via Xcode scheme arguments) to pin new
-        // windows to the right half of the rightmost display, so several
-        // calculator windows don't pile up on top of each other during
-        // testing. Not meant for normal use.
-        if ([[NSUserDefaults standardUserDefaults] boolForKey:@"devPinWindow"])
-        {
-            NSScreen *rightmost = [NSScreen mainScreen];
-            for (NSScreen *screen in [NSScreen screens])
-            {
-                if (screen.frame.origin.x > rightmost.frame.origin.x)
-                    rightmost = screen;
-            }
-            CGFloat xOffset = fmax(1400., rightmost.frame.size.width * 0.55);
-            NSPoint pinnedOrigin = NSMakePoint(rightmost.frame.origin.x + xOffset, rightmost.frame.origin.y + 400);
-            [window setFrameOrigin: pinnedOrigin];
         }
     }
 }

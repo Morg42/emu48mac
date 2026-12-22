@@ -1,17 +1,81 @@
-Emu48 for Mac OS X
-==================
+# Emu48 for macOS
 
-This is a fork of [dirkpitt2050][].<br/>
-More info: [Emu48 homepage][]<br/>
-License: GNU General Public License version 2.0 ([GPLv2][])
+An HP 48GX calculator for the Mac, with a debugger. This is a Cocoa port of
+[Emu48][] for Windows.
 
-[dirkpitt2050]: http://emu48mac.sourceforge.net/
-[Emu48 homepage]: http://emu48mac.sourceforge.net/
-[GPLv2]: http://www.gnu.org/licenses/gpl-2.0.html
-[Calculators Folder]: https://dl.dropboxusercontent.com/u/11524769/emu48mac/Calculators.tar.gz
+- Runs on macOS 12 or later. It is tested on macOS 26 on Apple Silicon. An Intel
+  build passes the self test under Rosetta, but was not tried on an Intel Mac.
+- Comes with two HP 48GX skins. The emulator core also supports other HP
+  calculators, but this version is neither tested with them nor has skins for them.
+- **The calculator's ROM is not included.** It is copyrighted by Hewlett-Packard.
+  See [Calculators/README.md](Calculators/README.md) for where to put yours.
 
+## Build and install
+
+There is no ready-made app to download. You need Xcode and Python 3.13 or later.
+
+```bash
+python3 Tools/install.py
+```
+
+This builds the app and puts it into `/Applications`. Options:
+
+- `--universal` builds for Apple Silicon and Intel instead of only this Mac.
+- `--folder <path>` installs somewhere else.
+
+You can also open `emu48.xcodeproj` in Xcode and run the scheme Emu48.
+
+## Use
+
+- Emu48 saves the calculator every two minutes and when you quit, and reopens it
+  at the next start. Saved calculators are in
+  `~/Library/Application Support/Emu48/States/`.
+- To add a skin made for Emu48, put its folder into
+  `~/Library/Application Support/Emu48/Calculators/`. It can use the ROM and the
+  sound patch of the skins that come with the app.
+
+## Test
+
+```bash
+python3 Tests/selftest.py
+```
+
+This builds a separate copy of the app and operates it: keys, display, skins,
+saving and reopening. It does not touch the installed app or your calculators.
+
+## Origin and license
+
+Emu48 was written by Sébastien Carlier and is developed by Christoph Gießelink.
+Da-Woon Jung [ported it to the Mac][emu48mac]; Marcos Trovilho, Lieven Hollevoet
+and Regis Cosnier continued the port. This version is based on
+[dgis/emu48mac][].
+
+The program is licensed under the GNU General Public License, version 2, see
+[COPYING](COPYING). The skins are not covered by it, see
+[Calculators/README.md](Calculators/README.md). The app icon is based on the
+JEMAC skin.
+
+[Emu48]: https://hp.giesselink.com/emu48.htm
+[emu48mac]: http://emu48mac.sourceforge.net/
+[dgis/emu48mac]: https://github.com/dgis/emu48mac
 
 # Changelog
+
+## 1.5 (2026-12-22)
+
+* Build with Xcode 27 for Apple Silicon; the minimum is now macOS 12.
+* Fix the calculator display, which stayed empty.
+* Fix lost key presses.
+* Fix a crash and a hang when changing the skin of a running calculator.
+* Fix a hang when closing a calculator that is paused in the debugger.
+* Fix opening skins, which macOS takes for Google Earth files.
+* Save the calculator every two minutes and on quitting, and reopen it at the next start.
+* Bring back a closed calculator by clicking the Dock icon.
+* Keep the debugger windows visible in the background and let them follow light and dark mode.
+* Include only HP 48GX skins, with JEMAC as the default.
+* Remove the ROMs. Skins can share a ROM, and the app says which one is missing.
+* New icon.
+* Add an install script and an automated self test.
 
 ## 1.47.01 (2018-10-05)
 

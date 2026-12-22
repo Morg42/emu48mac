@@ -4,6 +4,7 @@
  *   This file is part of Emu48
  *
  *   Copyright (C) 1995 Sebastien Carlier
+ *   Modified in 2026, see README.md.
  *   Modifications for Mac OS X by Da-Woon Jung are enclosed in
  *   TARGET_OS_MAC defines.
  *

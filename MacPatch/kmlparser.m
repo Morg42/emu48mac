@@ -6,6 +6,7 @@
  *
  *  Created by Da Woon Jung on 2009-01-22
  *  Copyright (c) 2009 dwj. All rights reserved.
+ *  Modified in 2026, see README.md.
  *
  */
 #import "kmlparser.h"

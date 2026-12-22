@@ -4,6 +4,7 @@
 //
 //  Created by Da-Woon Jung on 2009-09-04.
 //  Copyright 2009 dwj. All rights reserved.
+//  Modified in 2026, see README.md.
 //
 
 #import "CalcDebugPanelController.h"

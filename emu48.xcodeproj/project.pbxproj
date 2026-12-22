@@ -74,7 +74,7 @@
 		E5B21D280728F2370095F171 /* timer.m in Sources */ = {isa = PBXBuildFile; fileRef = E5C108C405EE5B1000A800F4 /* timer.m */; };
 		E5B21D2A0728F2370095F171 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1058C7A7FEA54F5311CA2CBB /* Cocoa.framework */; };
 		EA02961A2152A95400E0178A /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = EA0296192152A95400E0178A /* README.md */; };
-		EA520ED72125E9DC0092C8D6 /* ReadMe.txt in Resources */ = {isa = PBXBuildFile; fileRef = EA520ED62125E9DC0092C8D6 /* ReadMe.txt */; };
+		EA520ED72125E9DC0092C8D6 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = EA520ED62125E9DC0092C8D6 /* README.md */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXBuildRule section */
@@ -205,7 +205,7 @@
 		E5F4815505E621CF00A800C7 /* step_out.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = step_out.tiff; sourceTree = "<group>"; };
 		E5F4815605E621CF00A800C7 /* step_over.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = step_over.tiff; sourceTree = "<group>"; };
 		EA0296192152A95400E0178A /* README.md */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
-		EA520ED62125E9DC0092C8D6 /* ReadMe.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ReadMe.txt; sourceTree = "<group>"; };
+		EA520ED62125E9DC0092C8D6 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -244,7 +244,7 @@
 			isa = PBXGroup;
 			children = (
 				EA0296192152A95400E0178A /* README.md */,
-				EA520ED62125E9DC0092C8D6 /* ReadMe.txt */,
+				EA520ED62125E9DC0092C8D6 /* README.md */,
 				2A37F4ABFDCFA73011CA2CEA /* macosx */,
 				2A37F4AFFDCFA73011CA2CEA /* Other Sources */,
 				2A37F4B8FDCFA73011CA2CEA /* Resources */,
@@ -505,7 +505,7 @@
 				CEC0CE431060EDB40014CD3E /* breakpoints_enabled.tiff in Resources */,
 				CEEE4E851064C21700C75F9A /* breakpoint.tiff in Resources */,
 				CEEE503810650E9F00C75F9A /* breakpoint_off.tiff in Resources */,
-				EA520ED72125E9DC0092C8D6 /* ReadMe.txt in Resources */,
+				EA520ED72125E9DC0092C8D6 /* README.md in Resources */,
 				CE162021106C2B3F00FC77C1 /* Calculators in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -4,6 +4,7 @@
  *
  *  Created by Da Woon Jung on Wed Dec 10 2003.
  *  Copyright (c) 2003 dwj. All rights reserved.
+ *  Modified in 2026, see README.md.
  *
  */
 

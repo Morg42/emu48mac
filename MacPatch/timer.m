@@ -4,6 +4,7 @@
 //
 //  Created by Da Woon Jung on Fri Feb 27 2004.
 //  Copyright (c) 2004 dwj. All rights reserved.
+//  Modified in 2026, see README.md.
 //
 
 #import "pch.h"

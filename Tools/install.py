@@ -13,6 +13,8 @@ from xcode import LSREGISTER, ROOT, build
 DERIVED_DATA = Path.home() / "Library/Caches/emu48-build"
 BUNDLE_ID = "com.dw.emu48"
 ICON = ROOT / "Icons/EM48.icns"
+ROM = ROOT / "Calculators/ROM.48G"
+UNIVERSAL_BUILD = ("ARCHS=arm64 x86_64", "ONLY_ACTIVE_ARCH=NO")
 SET_ICON = """
 ObjC.import("AppKit");
 function run([icon, app]) {
@@ -69,17 +71,21 @@ def install(built: Path, target: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--folder", type=Path, default=Path("/Applications"), help="where to install (default: %(default)s)")
-    target = parser.parse_args().folder.resolve() / "Emu48.app"
+    parser.add_argument("--universal", action="store_true", help="build for Apple Silicon and Intel, not just this Mac")
+    args = parser.parse_args()
+    target = args.folder.resolve() / "Emu48.app"
 
     if target.exists() and bundle_id(target) != BUNDLE_ID:
         sys.exit(f"{target} is a different app")
     if is_running(target):
         sys.exit("Emu48 is running; quit it first")
-    built = build(DERIVED_DATA)
+    built = build(DERIVED_DATA, *(UNIVERSAL_BUILD if args.universal else ()))
     if is_running(target):
         sys.exit("Emu48 was started meanwhile; quit it first")
     install(built, target)
     print(f"installed {target}")
+    if not ROM.exists():
+        print("This build contains no ROM; see Calculators/README.md for how to add one.")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 //  emu48
 //
 //  Adapted from files.c by Da-Woon Jung on 2009-03-27.
+//  Modified in 2026, see README.md.
 //
 
 #import "pch.h"
