@@ -10,9 +10,18 @@ An HP 48GX calculator for the Mac, with a debugger. This is a Cocoa port of
 - **The calculator's ROM is not included.** It is copyrighted by Hewlett-Packard.
   See [Calculators/README.md](Calculators/README.md) for where to put yours.
 
-## Build and install
+## Install
 
-There is no ready-made app to download. You need Xcode and Python 3.13 or later.
+There are two ways to get the app. Either way, add your ROM afterwards.
+
+### Download
+
+Get the app from the [releases page](../../releases), unpack it and move it to
+your Applications folder. It runs on Apple Silicon and Intel.
+
+### Build it yourself
+
+You need Xcode and Python 3.13 or later.
 
 ```bash
 python3 Tools/install.py
@@ -43,12 +52,19 @@ python3 Tests/selftest.py
 This builds a separate copy of the app and operates it: keys, display, skins,
 saving and reopening. It does not touch the installed app or your calculators.
 
-## Origin and license
+## Acknowledgements and license
 
-Emu48 was written by Sébastien Carlier and is developed by Christoph Gießelink.
-Da-Woon Jung [ported it to the Mac][emu48mac]; Marcos Trovilho, Lieven Hollevoet
-and Regis Cosnier continued the port. This version is based on
-[dgis/emu48mac][].
+Emu48 was created by Sébastien Carlier and is developed by Christoph Gießelink.
+The current Windows version, its sources and its manual are on
+[Christoph Gießelink's Emu48 page][Emu48].
+
+Da-Woon Jung's [Emu48 for Mac OS X][emu48mac], on which this app is based, is in
+the words of its page "a port of the excellent Windows version by Christoph
+Gießelink and Sebastien Carlier". It credits Pierre Tardy with the first port, for
+Mac OS 8 and 9, and with help for the later one.
+
+Marcos Trovilho, Lieven Hollevoet and Regis Cosnier continued the Mac version.
+This one is based on [dgis/emu48mac][].
 
 The program is licensed under the GNU General Public License, version 2, see
 [COPYING](COPYING). The skins are not covered by it, see
@@ -56,7 +72,7 @@ The program is licensed under the GNU General Public License, version 2, see
 JEMAC skin.
 
 [Emu48]: https://hp.giesselink.com/emu48.htm
-[emu48mac]: http://emu48mac.sourceforge.net/
+[emu48mac]: https://emu48mac.sourceforge.net/
 [dgis/emu48mac]: https://github.com/dgis/emu48mac
 
 # Changelog
