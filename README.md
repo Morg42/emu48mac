@@ -10,6 +10,12 @@ An HP 48GX calculator for the Mac, with a debugger. This is a Cocoa port of
 - **The calculator's ROM is not included.** It is copyrighted by Hewlett-Packard.
   See [Calculators/README.md](Calculators/README.md) for where to put yours.
 
+## Version numbers
+
+The first two numbers are the version of Emu48 for Windows whose emulator core
+this app contains, the last one counts the Mac releases based on it. So 1.47.2 is
+the second Mac release with the core of Emu48 1.47.
+
 ## Install
 
 There are two ways to get the app. Either way, add your ROM afterwards.
@@ -77,7 +83,7 @@ JEMAC skin.
 
 # Changelog
 
-## 1.5 (2026-12-22)
+## 1.47.2 (2026-12-22)
 
 * Build with Xcode 27 for Apple Silicon; the minimum is now macOS 12.
 * Fix the calculator display, which stayed empty.
