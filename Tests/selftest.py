@@ -35,7 +35,7 @@ INFO_PLIST = DERIVED_DATA / "SelfTest-Info.plist"
 TEST_BUILD = (
     f"INFOPLIST_FILE={INFO_PLIST}",
     "PRODUCT_BUNDLE_IDENTIFIER=io.github.morg42.emu48.selftest",
-    "GCC_PREPROCESSOR_DEFINITIONS=EMU48_SELFTEST=1",
+    "GCC_PREPROCESSOR_DEFINITIONS=$(inherited) EMU48_SELFTEST=1",
 )
 RUN_TIMEOUT = 90
 PARALLEL_RUNS = 8
@@ -121,6 +121,8 @@ def cases() -> list[Case]:
         Case("typing while the app stalls", [Launch("typing", first, stalls=True)]),
         Case("typing while saving", [Launch("typing", first, stalls=True, settings=often)]),
         Case("key held while saving", [Launch("held", first, settings=often), Launch("released", state)]),
+        Case("CPU instructions", [Launch("cpu", first)]),
+        Case("ON key", [Launch("onkey", first), Launch("onkey", first, stalls=True)]),
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
         Case("skins without a ROM", [
             Launch("badskin", "{home}/skins/shared.kml"), Launch("typing", "{home}/skins/own.kml"),
