@@ -12,6 +12,8 @@
 	<false/>
 	<key>AutoSaveOnExit</key>
 	<true/>
+	<key>AutoSaveInterval</key>
+	<real>120</real>
 	<key>ReloadFiles</key>
 	<true/>
 	<key>LoadObjectWarning</key>

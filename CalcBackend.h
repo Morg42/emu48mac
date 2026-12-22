@@ -89,6 +89,7 @@
 
 - (BOOL)readFromState:(NSString *)aStateFile error:(NSError **)outError;
 - (BOOL)saveStateAs:(NSString *)aStateFile error:(NSError **)outError;
+- (BOOL)canSaveInBackground;
 
 - (BOOL)readFromObject:(NSString *)aObjectFile error:(NSError **)outError DEPRECATED_ATTRIBUTE;
 - (BOOL)readFromObjectURL:(NSURL *)aObjectURL error:(NSError **)outError;

@@ -18,6 +18,9 @@
 - (IBAction)restoreCalc:(id)sender;
 - (IBAction)saveObject:(id)sender;
 - (IBAction)resetCalc:(id)sender;
+
+/// Unused file for a calculator that was never saved; nil if there is no place for it.
++ (NSURL *)defaultFileURL;
 @end
 
 

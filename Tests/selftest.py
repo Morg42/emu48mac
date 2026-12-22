@@ -10,7 +10,6 @@ invisible and it does not appear in the Dock.
 import argparse
 import os
 import random
-import shutil
 import signal
 import subprocess
 import sys
@@ -18,37 +17,43 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "Tools"))
+from xcode import ROOT, app_path, build  # noqa: E402
+
 DERIVED_DATA = Path.home() / "Library/Caches/emu48-selftest"
-APP = DERIVED_DATA / "Build/Products/Deployment/Emu48.app"
-XCODE = Path("/Applications/Xcode.app/Contents/Developer")
-LSREGISTER = Path(
-    "/System/Library/Frameworks/CoreServices.framework/Frameworks"
-    "/LaunchServices.framework/Support/lsregister"
-)
+APP = app_path(DERIVED_DATA)
+TEST_BUILD = ("PRODUCT_BUNDLE_IDENTIFIER=com.dw.emu48.selftest", "GCC_PREPROCESSOR_DEFINITIONS=EMU48_SELFTEST=1")
 RUN_TIMEOUT = 90
-PARALLEL_RUNS = 5
+PARALLEL_RUNS = 8
 STALL_SECONDS = 0.08
 
 
 @dataclass
 class Launch:
-    """One start of the test app; without a document it opens what a user would see."""
+    """One start of the test app; without a document it opens what a user would see.
+
+    settings override the app's preferences for this start only.
+    """
 
     scenario: str
     document: str | None = None
     stalls: bool = False
+    settings: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
 class Case:
-    """Launches that share one home folder and run in sequence."""
+    """Launches that share one home folder and run in sequence.
+
+    Only one case may use the recent documents: macOS keeps one list per app.
+    """
 
     name: str
     launches: list[Launch]
+    uses_recent_documents: bool = False
 
 
 @dataclass
@@ -63,28 +68,6 @@ class Result:
         return [line for line in self.lines if line.startswith("FAIL")]
 
 
-def build() -> None:
-    """Build the test app; exits with the compiler errors if that fails."""
-    env = dict(os.environ)
-    if XCODE.exists():
-        env.setdefault("DEVELOPER_DIR", str(XCODE))
-    shutil.rmtree(APP, ignore_errors=True)
-    log = subprocess.run(
-        [
-            "xcodebuild", "-project", "emu48.xcodeproj", "-scheme", "Emu48",
-            "-configuration", "Deployment", "-derivedDataPath", str(DERIVED_DATA),
-            "PRODUCT_BUNDLE_IDENTIFIER=com.dw.emu48.selftest",
-            "GCC_PREPROCESSOR_DEFINITIONS=EMU48_SELFTEST=1", "build",
-        ],
-        cwd=ROOT, env=env, capture_output=True, text=True,
-    )
-    # The build registers the app as a handler for calculator files.
-    subprocess.run([str(LSREGISTER), "-u", str(APP)], capture_output=True)
-    if log.returncode:
-        errors = [line for line in log.stdout.splitlines() if "error:" in line]
-        sys.exit("\n".join(errors) or log.stdout[-3000:] + log.stderr[-3000:])
-
-
 def cases() -> list[Case]:
     """One full session per skin, plus the skin-independent cases."""
     folder = ROOT / "Calculators"
@@ -93,18 +76,22 @@ def cases() -> list[Case]:
         sys.exit(f"no skins in {folder}")
     bundled = "{app}/Contents/Resources/Calculators/"
     first = bundled + skins[0].name
+    often = {"AutoSaveInterval": "0.4"}
     state = "{home}/Library/Application Support/Emu48/States/state.e48"
     return [
         *(Case(skin.name, [Launch("session", bundled + skin.name)]) for skin in skins),
         Case("close", [Launch("close", first)]),
         Case("typing while the app stalls", [Launch("typing", first, stalls=True)]),
-        # One case, because macOS keeps one list of recent documents per app.
+        Case("typing while saving", [Launch("typing", first, stalls=True, settings=often)]),
+        Case("key held while saving", [Launch("held", first, settings=often), Launch("released", state)]),
+        Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
         Case("save and restore", [
             Launch("save"), Launch("resume"), Launch("resumed"),
             Launch("closebutton"), Launch("resumed"),
             Launch("blank", first), Launch("resumed", state),
             Launch("second", first),
-        ]),
+            Launch("autosave", first, settings=often), Launch("restore"),
+        ], uses_recent_documents=True),
     ]
 
 
@@ -117,12 +104,16 @@ def stall(process: subprocess.Popen[str]) -> None:
         process.send_signal(signal.SIGCONT)
 
 
-def run_launch(launch: Launch, home: Path) -> list[str]:
+def run_launch(launch: Launch, home: Path, uses_recent_documents: bool = False) -> list[str]:
     """Run the app once and return its check lines."""
     command = [str(APP / "Contents/MacOS/Emu48")]
     if launch.document:
         command.append(launch.document.format(app=APP, home=home))
+    for name, value in launch.settings.items():
+        command += [f"-{name}", value]
     env = dict(os.environ, CFFIXED_USER_HOME=str(home), EMU48_SELFTEST_SCENARIO=launch.scenario)
+    if not uses_recent_documents:
+        env["EMU48_SELFTEST_FORGET"] = "1"
     process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     if launch.stalls:
         threading.Thread(target=stall, args=(process,), daemon=True).start()
@@ -152,7 +143,7 @@ def run_case(case: Case) -> Result:
         (home / "Library/Preferences").mkdir(parents=True)
         (home / "Library/Application Support").mkdir()
         for launch in case.launches:
-            lines += run_launch(launch, home)
+            lines += run_launch(launch, home, case.uses_recent_documents)
             if any(line.startswith("FAIL") for line in lines):
                 break
     return Result(case.name, lines)
@@ -172,7 +163,7 @@ def main() -> int:
     args = parser.parse_args()
 
     if not args.no_build:
-        build()
+        build(DERIVED_DATA, *TEST_BUILD)
     with ThreadPoolExecutor(PARALLEL_RUNS) as pool:
         results = list(pool.map(run_case, cases()))
     results.append(check_app_unchanged())

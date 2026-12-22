@@ -958,6 +958,11 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 			goto restore;
 	}
 
+	// keys held down while saving are up by now
+	ZeroMemory(Chipset.Keyboard_Row,sizeof(Chipset.Keyboard_Row));
+	Chipset.IR15X = 0;
+	ScanKeyboard(FALSE,FALSE);
+
 	// reload old button state
 	[kml reloadButtons:Chipset.Keyboard_Row size:sizeof(Chipset.Keyboard_Row)];
 
@@ -1141,73 +1146,13 @@ restore:
 }
 
 
-- (BOOL)saveAs:(NSString *)aStateFile error:(NSError **)outError
+// Contents of a state file: signature, skin path, chipset and memory cards.
+- (NSData *)stateData
 {
-    int hFile = -1;
-    struct flock lock;
-	ssize_t lBytesWritten;
-	DWORD   lSizeofChipset;
-	UINT    nLength;
+    NSMutableData *data = [NSMutableData dataWithBytes:pbySignatureE length:sizeof(pbySignatureE)];
 
-    // Set default permissions
-    mode_t perm = S_IRUSR | S_IWUSR;
-    // Check for file writeability
-    lock.l_type = F_WRLCK;
-    lock.l_len = lock.l_start = 0;
-    lock.l_whence = SEEK_SET;
-    int peekFd = open([aStateFile UTF8String], O_WRONLY|O_CREAT, perm);
-    if (-1 == peekFd)
-        return NO;
-    if (-1 == fcntl(peekFd, F_SETLK, &lock) &&
-        (EACCES == errno || EAGAIN == errno))
-    {
-        close(peekFd);
-        if (outError)
-            *outError = [NSError errorWithDomain:[[NSBundle mainBundle] bundleIdentifier] code:-1 userInfo:[NSDictionary dictionaryWithObjectsAndKeys:NSLocalizedString(@"Calculator state file could not be saved because the state file is currently in use.",@""), NSLocalizedDescriptionKey, NSLocalizedString(@"State file is currently in use by another instance of Emu48.",@""), NSLocalizedFailureReasonErrorKey, nil]];
-        return NO;
-    }
-
-#if USE_WRITE_TEMPFILE
-    close(peekFd);
-    // Temp filename
-    NSString *tempFileTemplate = [NSTemporaryDirectory() stringByAppendingPathComponent: @"e48stateXXXXXXXXXX"];
-    const char *tempFileTemplateStr = [tempFileTemplate UTF8String];
-    char *tempFilename = (char *)calloc(sizeof(char)*(strlen(tempFileTemplateStr)+1), 1);
-    strcpy(tempFilename, tempFileTemplateStr);
-    
-    hFile = mkstemp(tempFilename);
-#else
-    hFile = peekFd;
-#endif
-
-    //	Chipset.nPosX = (SWORD) wndpl.rcNormalPosition.left;
-    //	Chipset.nPosY = (SWORD) wndpl.rcNormalPosition.top;
-
-    lBytesWritten = write(hFile, pbySignatureE, sizeof(pbySignatureE));
-	if (lBytesWritten < sizeof(pbySignatureE))
-	{
-        close(hFile);
-        unlink([aStateFile UTF8String]);
-#if USE_WRITE_TEMPFILE
-        free(tempFilename);
-#endif
-        if (outError)
-        {
-            NSMutableDictionary *errUserInfo = [NSMutableDictionary dictionary];
-            if (-1 == lBytesWritten)
-            {
-                NSError *underlyingError = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil];
-                [errUserInfo setObject:underlyingError forKey:NSUnderlyingErrorKey];
-            }
-            [errUserInfo setObject:NSLocalizedString(@"Calculator state file could not be saved because the save was interrupted or a disk error occurred.",@"") forKey:NSLocalizedDescriptionKey];
-            [errUserInfo setObject:NSLocalizedString(@"The save was interrupted or a disk error occurred.",@"") forKey:NSLocalizedFailureReasonErrorKey];
-            *outError = [NSError errorWithDomain:[[NSBundle mainBundle] bundleIdentifier] code:-1 userInfo:errUserInfo];
-        }
-		return NO;
-	}
-
-	CrcRom(&Chipset.wRomCrc);               // save fingerprint of ROM
-	CrcPort2(&Chipset.wPort2Crc);           // save fingerprint of port2
+    CrcRom(&Chipset.wRomCrc);               // save fingerprint of ROM
+    CrcPort2(&Chipset.wPort2Crc);           // save fingerprint of port2
 
     NSString *kmlPath = [kml kmlPath];
     NSString *appPath = [[NSBundle mainBundle] bundlePath];
@@ -1216,24 +1161,25 @@ restore:
     if ([kmlPath hasPrefix: appPath])
         kmlPath = [kmlPath substringFromIndex: ([appPath length]+1)];
     const char *kmlPathStr = [kmlPath UTF8String];
-	nLength = (unsigned int)strlen(kmlPathStr);
-    write(hFile, &nLength, sizeof(nLength));
-    write(hFile, kmlPathStr, nLength);
+    UINT nLength = (UINT)strlen(kmlPathStr);
+    [data appendBytes:&nLength length:sizeof(nLength)];
+    [data appendBytes:kmlPathStr length:nLength];
 
-	lSizeofChipset = sizeof(CHIPSET);
-    write(hFile, &lSizeofChipset, sizeof(lSizeofChipset));
-	write(hFile, &Chipset, lSizeofChipset);
-	if (Chipset.Port0Size) write(hFile, Chipset.Port0, Chipset.Port0Size*2048);
-	if (Chipset.Port1Size) write(hFile, Chipset.Port1, Chipset.Port1Size*2048);
-	if (Chipset.Port2Size) write(hFile, Chipset.Port2, Chipset.Port2Size*2048);
-    //	SaveBreakpointList(hCurrentFile);		// save debugger breakpoint list
-    close(hFile);
-#if USE_WRITE_TEMPFILE
-    rename(tempFilename, [aStateFile UTF8String]);
-    free(tempFilename);
-#endif
+    DWORD lSizeofChipset = sizeof(CHIPSET);
+    [data appendBytes:&lSizeofChipset length:sizeof(lSizeofChipset)];
+    [data appendBytes:&Chipset length:lSizeofChipset];
+    if (Chipset.Port0Size) [data appendBytes:Chipset.Port0 length:Chipset.Port0Size*2048];
+    if (Chipset.Port1Size) [data appendBytes:Chipset.Port1 length:Chipset.Port1Size*2048];
+    if (Chipset.Port2Size) [data appendBytes:Chipset.Port2 length:Chipset.Port2Size*2048];
+    return data;
+}
 
-    return YES;
+- (BOOL)saveAs:(NSString *)aStateFile error:(NSError **)outError
+{
+    if (![[self stateData] writeToFile:aStateFile options:NSDataWritingAtomic error:outError])
+        return NO;
+    return [[NSFileManager defaultManager] setAttributes:@{NSFilePosixPermissions: @(S_IRUSR | S_IWUSR)}
+                                            ofItemAtPath:aStateFile error:outError];
 }
 
 - (KmlParseResult *)kml

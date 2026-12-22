@@ -585,9 +585,21 @@ CalcBackend *gSharedCalcBackend = nil;
     return NO;
 }
 
+// Pauses the calculator meanwhile, so the file holds one consistent moment.
 - (BOOL)saveStateAs:(NSString *)aStateFile error:(NSError **)outError
 {
-    return [state saveAs:aStateFile error:outError];
+    if (nil == state)
+        return NO;
+    UINT nOldState = SwitchToState(SM_INVALID);
+    BOOL result = [state saveAs:aStateFile error:outError];
+    SwitchToState(nOldState);
+    return result;
+}
+
+// NO while the calculator starts, stops, is paused or changes its skin.
+- (BOOL)canSaveInBackground
+{
+    return isRunning && SM_RUN == nState && SM_RUN == nNextState;
 }
 
 #pragma mark -

@@ -16,8 +16,13 @@
 #import "EMU48.H"
 #import <objc/message.h>
 
+@interface CalcDocument ()
++ (NSString *)stateFileType;
+@end
+
 @implementation CalcDocument {
     bool mustClose;
+    NSTimer *autoSaveTimer;
 }
 
 - (IBAction)backupCalc:(id)sender
@@ -111,8 +116,15 @@
 
 - (void)dealloc
 {
+    [self stopAutoSave];
     [[CalcBackend sharedBackend] stop];
     [super dealloc];
+}
+
+- (void)close
+{
+    [self stopAutoSave];
+    [super close];
 }
 
 
@@ -136,6 +148,7 @@
     //[backend performSelector:@selector(run) withObject:nil afterDelay:10.0];
     [backend run];
     [self updateChangeCount: NSChangeDone];
+    [self startAutoSave];
     
     NSWindow * window = [calcView window];
     if(window) {
@@ -298,6 +311,64 @@
     return nil;
 }
 
+// State file type of the running calculator model.
++ (NSString *)stateFileType
+{
+    switch (cCurrentRomType)
+    {
+        case '6':
+        case 'A':   // HP38G
+            return @"com.dw.emu48-state-e38";
+        case 'E':   // HP39/40G
+            return @"com.dw.emu48-state-e39";
+        case 'X':   // HP49G
+            return @"com.dw.emu48-state-e49";
+        default:    // HP48SX/GX
+            return @"com.dw.emu48-state-e48";
+    }
+}
+
+// Saves to the calculator's own file, or to defaultFileURL if it has none yet.
+- (void)saveStateWithCompletionHandler:(void (^)(NSError *errorOrNil))completionHandler
+{
+    NSURL *url = [self fileURL] ?: [[self class] defaultFileURL];
+    if (url)
+        [self saveToURL:url ofType:[[self class] stateFileType] forSaveOperation:NSSaveOperation completionHandler:completionHandler];
+    else
+        completionHandler([NSError errorWithDomain:NSCocoaErrorDomain code:NSFileWriteNoPermissionError userInfo:nil]);
+}
+
+// Saves every AutoSaveInterval seconds, so a crash loses little; 0 turns it off.
+- (void)startAutoSave
+{
+    NSTimeInterval interval = [[NSUserDefaults standardUserDefaults] doubleForKey: @"AutoSaveInterval"];
+    if (interval <= 0 || autoSaveTimer)
+        return;
+    __block CalcDocument *document = self;  // not retained; the timer ends with the document
+    autoSaveTimer = [[NSTimer scheduledTimerWithTimeInterval:interval repeats:YES block:^(NSTimer *timer) {
+        [document autoSave];
+    }] retain];
+}
+
+- (void)stopAutoSave
+{
+    [autoSaveTimer invalidate];
+    [autoSaveTimer release];
+    autoSaveTimer = nil;
+}
+
+// Without AutoSaveOnExit the user decides what is saved. Failures are only
+// logged: saving on exit reports them.
+- (void)autoSave
+{
+    if (![[NSUserDefaults standardUserDefaults] boolForKey: @"AutoSaveOnExit"] || ![[CalcBackend sharedBackend] canSaveInBackground])
+        return;
+    [self saveStateWithCompletionHandler:^(NSError *errorOrNil) {
+        if (errorOrNil)
+            NSLog(@"Periodic save failed: %@", errorOrNil);
+    }];
+}
+
 // Support saving to a fixed file on exit
 - (void)canCloseDocumentWithDelegate:(id)delegate
                  shouldCloseSelector:(SEL)shouldCloseSelector
@@ -307,55 +378,12 @@
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     if ([defaults boolForKey: @"AutoSaveOnExit"])
     {
-        //BOOL shouldClose = YES;
-        NSError *err = nil;
-        NSURL *saveURL = [self fileURL];
-        if (nil == saveURL)
-        {
-            saveURL = [[self class] defaultFileURL];
-        }
-        if (nil == saveURL)
-        {
-            err = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileWriteNoPermissionError userInfo:nil];
-            //shouldClose = NO;
-            [self presentError: err];
+        [self saveStateWithCompletionHandler:^(NSError *errorOrNil) {
+            if (errorOrNil)
+                [self presentError: errorOrNil];
             if (delegate)
-                //objc_msgSend(delegate, shouldCloseSelector, self, NO, contextInfo);
-                (callback)(delegate, shouldCloseSelector, self, NO, contextInfo);
-        }
-        else
-        {
-            //NSString * currentModel = [[CalcBackend sharedBackend] currentModel];
-            //[currentModel isEqualToString:@"6"]
-            NSString * fileType = @"com.dw.emu48-state-e48"; // HP48SX/GX
-            if (cCurrentRomType=='6' || cCurrentRomType=='A') // HP38G
-                fileType = @"com.dw.emu48-state-e38";
-            if (cCurrentRomType=='E')                // HP39/40G
-                fileType = @"com.dw.emu48-state-e39";
-            if (cCurrentRomType=='X')                // HP49G
-                fileType = @"com.dw.emu48-state-e49";
-
-            //shouldClose = [self saveToURL:saveURL ofType:@"Emu48 State" forSaveOperation:NSSaveOperation error:&err];
-            [self saveToURL:saveURL ofType:fileType forSaveOperation:NSSaveOperation completionHandler:^(NSError *errorOrNil) {
-                if (errorOrNil == nil) {
-                    if (delegate)
-                        //objc_msgSend(delegate, shouldCloseSelector, self, YES, contextInfo);
-                        (callback)(delegate, shouldCloseSelector, self, YES, contextInfo);
-                } else {
-                    [self presentError: err];
-                    if (delegate)
-                        //objc_msgSend(delegate, shouldCloseSelector, self, NO, contextInfo);
-                        (callback)(delegate, shouldCloseSelector, self, NO, contextInfo);
-                }
-            }];
-            return;
-        }
-
-//        if (!shouldClose)
-//            [self presentError: err];
-//
-//        if (delegate)
-//            objc_msgSend(delegate, shouldCloseSelector, self, shouldClose, contextInfo);
+                (callback)(delegate, shouldCloseSelector, self, nil == errorOrNil, contextInfo);
+        }];
     }
     else
     {
@@ -409,16 +437,8 @@
             NSError *untitledDocError = [NSError errorWithDomain:[err domain] code:[err code] userInfo:userInfo];
             [self presentError: untitledDocError];
         }
-        if(doc) {
-            NSString * fileType = @"com.dw.emu48-state-e48"; // HP48SX/GX
-            if (cCurrentRomType=='6' || cCurrentRomType=='A') // HP38G
-                fileType = @"com.dw.emu48-state-e38";
-            if (cCurrentRomType=='E')                // HP39/40G
-                fileType = @"com.dw.emu48-state-e39";
-            if (cCurrentRomType=='X')                // HP49G
-                fileType = @"com.dw.emu48-state-e49";
-            doc.fileType = fileType;
-        }
+        if (doc)
+            doc.fileType = [CalcDocument stateFileType];
     }
 }
 

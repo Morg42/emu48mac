@@ -21,6 +21,13 @@
 //    blank    quit a new calculator without using it
 //    second   try to open another calculator, then quit
 //    closebutton  close with the window's button, which saves
+//    autosave  input while saving periodically, then end without quitting
+//    unsaved   expects no periodic saving
+//    held      input, then end during a periodic save with a key held down
+//    released  expects the stack and the pending digit left by "held"
+//
+//  EMU48_SELFTEST_FORGET=1 keeps the run out of the recent documents, a list
+//  that all runs share.
 //
 
 #ifdef EMU48_SELFTEST
@@ -28,6 +35,7 @@
 #import "pch.h"
 #import "EMU48.H"
 #import "IO.H"
+#import "DEBUGGER.H"
 #import "CalcAppController.h"
 #import "CalcBackend.h"
 #import "CalcDebugger.h"
@@ -200,6 +208,16 @@ static NSString *StackDescription(void)
     return [s autorelease];
 }
 
+static NSString *EngineDescription(void)
+{
+    __block DWORD pc = 0;
+    if (!RunInEventLoop(^{ pc = Chipset.pc; }))
+        return [NSString stringWithFormat: @"main thread does not respond, state %u, next %u", nState, nNextState];
+    [NSThread sleepForTimeInterval: 0.05];
+    return [NSString stringWithFormat: @"state %u, next %u, asleep %d, PC %05X then %05X, timers %X %X, t2 %08X, keys %03X",
+            nState, nNextState, Chipset.Shutdn, pc, Chipset.pc, Chipset.IORam[TIMER1_CTRL], Chipset.IORam[TIMER2_CTRL], Chipset.t2, Chipset.in];
+}
+
 static BOOL WaitForStack(double level1, double level2)
 {
     return WaitUntil(^BOOL{
@@ -220,9 +238,9 @@ static BOOL WaitUntilIdle(void)
 
 #pragma mark - User actions
 
-static void Tap(MatrixKey key)
+static void PostMouse(MatrixKey key, BOOL down)
 {
-    void (^mouse)(BOOL) = ^(BOOL down) {
+    PostToEventLoop(^{
         CalcView *view = [Backend() calcView];
         NSPoint p = [Backend() selfTestCenterOfKey: key];
         p.y = NSHeight([view bounds]) - p.y;
@@ -231,10 +249,14 @@ static void Tap(MatrixKey key)
                                        modifierFlags:0 timestamp:0 windowNumber:[[view window] windowNumber]
                                              context:nil eventNumber:0 clickCount:1 pressure:1];
         if (down) [view mouseDown: event]; else [view mouseUp: event];
-    };
-    PostToEventLoop(^{ mouse(YES); });
+    });
+}
+
+static void Tap(MatrixKey key)
+{
+    PostMouse(key, YES);
     [NSThread sleepForTimeInterval: TAP_HOLD];
-    PostToEventLoop(^{ mouse(NO); });
+    PostMouse(key, NO);
     [NSThread sleepForTimeInterval: TAP_GAP];
 }
 
@@ -281,7 +303,7 @@ static BOOL CheckOpened(void)
         [window setIgnoresMouseEvents: YES];
     });
     return Check(ok, @"open", @"no running calculator")
-        && Check(WaitUntilIdle(), @"boot", @"calculator does not become idle")
+        && Check(WaitUntilIdle(), @"boot", [@"calculator does not become idle: " stringByAppendingString: EngineDescription()])
         && CheckSingleCalculator(@"one calculator");
 }
 
@@ -501,6 +523,90 @@ static void RunCloseButton(void)
           @"close button", @"calculator does not close");
 }
 
+static NSDate *SavedDate(void)
+{
+    __block NSURL *file = nil;
+    NSDate *date = nil;
+    RunInEventLoop(^{ file = [[[[[NSDocumentController sharedDocumentController] documents] firstObject] fileURL] copy]; });
+    [file removeAllCachedResourceValues];
+    [file getResourceValue:&date forKey:NSURLContentModificationDateKey error:NULL];
+    [file release];
+    return date;
+}
+
+static NSUInteger CountSavedCalculators(void)
+{
+    NSString *folder = [[[CalcDocument defaultFileURL] path] stringByDeletingLastPathComponent];
+    return [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] count];
+}
+
+// Two saves, because the first one may have started before the call.
+static void CheckPeriodicSave(NSString *name)
+{
+    int saves = 0;
+    NSDate *last = SavedDate();
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow: TIMEOUT];
+    while (saves < 2 && [deadline timeIntervalSinceNow] > 0)
+    {
+        NSDate *date = SavedDate();
+        if (date && ![date isEqualToDate: last])
+        {
+            last = date;
+            ++saves;
+        }
+        [NSThread sleepForTimeInterval: 0.03];
+    }
+    Check(saves == 2, name, [NSString stringWithFormat: @"%d of 2 saves", saves]);
+}
+
+static void RunAutoSave(void)
+{
+    NSUInteger before = CountSavedCalculators();
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    CheckPeriodicSave(@"periodic save");
+    CheckInput(@"while saving:");
+
+    RunInEventLoop(^{
+        [(CalcAppController *)[NSApp delegate] showDebugger: nil];
+        [[Backend() debugModel] pause];
+    });
+    [NSThread sleepForTimeInterval: 0.3];
+    DWORD pausedAt = Chipset.pc;
+    CheckPeriodicSave(@"periodic save with paused debugger");
+    Check(nDbgState == DBG_STEPINTO && Chipset.pc == pausedAt, @"debugger stays paused",
+          [NSString stringWithFormat: @"state %d, moved from %05X to %05X", nDbgState, pausedAt, Chipset.pc]);
+    Check(CountSavedCalculators() == before + 1, @"periodic saves share one file",
+          [NSString stringWithFormat: @"%lu files, %lu before", (unsigned long)CountSavedCalculators(), (unsigned long)before]);
+}
+
+static void RunHeld(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    CheckInput(@"before holding a key:");
+    PostMouse(KeyForDigit('5'), YES);
+    CheckPeriodicSave(@"periodic save with a key held down");
+}
+
+static void RunReleased(void)
+{
+    if (!CheckOpened())
+        return;
+    Tap(kKeyEnter);
+    Check(WaitForStack(5, 321654987), @"input after a key was held down", StackDescription());
+}
+
+static void RunUnsaved(void)
+{
+    if (!CheckOpened())
+        return;
+    [NSThread sleepForTimeInterval: 1.5];
+    Check(nil == SavedDate() && 0 == CountSavedCalculators(), @"no periodic save", @"a file was written");
+}
+
 static void RunBlank(void)
 {
     if (!CheckOpened())
@@ -539,6 +645,11 @@ static void RunBlank(void)
 
 + (void)launching:(NSNotification *)notification
 {
+    if ([[[NSProcessInfo processInfo] environment] objectForKey: @"EMU48_SELFTEST_FORGET"])
+    {
+        Method note = class_getInstanceMethod([CalcDocumentController class], @selector(noteNewRecentDocument:));
+        method_setImplementation(note, imp_implementationWithBlock(^(NSDocumentController *controller, NSDocument *document) {}));
+    }
     [self reportAlertsAsFailures];
     [NSApp setActivationPolicy: NSApplicationActivationPolicyAccessory];
     if ([[self scenario] isEqualToString: @"save"])
@@ -594,6 +705,14 @@ static void RunBlank(void)
             RunCloseButton();
         else if ([scenario isEqualToString: @"blank"])
             RunBlank();
+        else if ([scenario isEqualToString: @"autosave"])
+            RunAutoSave();
+        else if ([scenario isEqualToString: @"unsaved"])
+            RunUnsaved();
+        else if ([scenario isEqualToString: @"held"])
+            RunHeld();
+        else if ([scenario isEqualToString: @"released"])
+            RunReleased();
         else
             Check(NO, @"scenario", @"EMU48_SELFTEST_SCENARIO is not set to a known scenario");
         Finish();
