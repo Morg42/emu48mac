@@ -97,6 +97,7 @@ JEMAC skin.
 * Include only HP 48GX skins, with JEMAC as the default.
 * Remove the ROMs. Skins can share a ROM, and the app says which one is missing.
 * New icon.
+* New app identifier, `io.github.morg42.emu48`, so preferences set in 1.47.1 start afresh.
 * Add an install script and an automated self test.
 
 ## 1.47.01 (2018-10-05)

@@ -11,8 +11,8 @@ from pathlib import Path
 from xcode import LSREGISTER, ROOT, UNIVERSAL_BUILD, build
 
 DERIVED_DATA = Path.home() / "Library/Caches/emu48-build"
-BUNDLE_ID = "com.dw.emu48"
-ICON = ROOT / "Icons/EM48.icns"
+BUNDLE_IDS = {"io.github.morg42.emu48", "com.dw.emu48"}  # the second one up to version 1.47.1
+ICON = ROOT / "Icons/EM48-freestanding.icns"
 ROM = ROOT / "Calculators/ROM.48G"
 SET_ICON = """
 ObjC.import("AppKit");
@@ -74,7 +74,7 @@ def main() -> None:
     args = parser.parse_args()
     target = args.folder.resolve() / "Emu48.app"
 
-    if target.exists() and bundle_id(target) != BUNDLE_ID:
+    if target.exists() and bundle_id(target) not in BUNDLE_IDS:
         sys.exit(f"{target} is a different app")
     if is_running(target):
         sys.exit("Emu48 is running; quit it first")
