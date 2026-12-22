@@ -658,6 +658,27 @@ static void SetFractionMark(BOOL comma)
     });
 }
 
+// The calculator stores its own character codes, which its ROM lists in order.
+static void CheckSpecialCharacters(void)
+{
+    static const BYTE codes[] = {0xAB, ' ', 0x8D, ' ', 'x', ' ', '\'', 0x83, '(', 'x', 0xB2, '+', 0x87, ')', '\'', ' ', 0xBB, 0x81, 0x9F, 0xE4, 0xDF, '\n', '?'};
+    NSString * const text = @"\u00AB \u2192 x '\u221A(x\u00B2+\u03C0)' \u00BBx\u0304\u221E\u00E4\u00DF\n";
+    NSMutableData *stored = [NSMutableData data];
+    DWORD prolog = Paste([text stringByAppendingString: @"\u20AC"]);
+    RunInEventLoop(^{
+        DWORD address = RPL_Pick(1) + 5;
+        DWORD end = address + Read5(address);
+        for (address += 5; address < end; address += 2)
+        {
+            BYTE code = Read2(address);
+            [stored appendBytes:&code length:1];
+        }
+    });
+    Check(prolog == DOSTRING && [stored isEqualToData: [NSData dataWithBytes:codes length:sizeof(codes)]], @"paste special characters", [stored description]);
+    NSString *copied = Copy();
+    Check([copied isEqualToString: [text stringByAppendingString: @"?"]], @"copy special characters", copied);
+}
+
 static void RunClipboard(void)
 {
     if (!CheckOpened())
@@ -673,6 +694,7 @@ static void RunClipboard(void)
     CheckPasteAndCopy(@"(1.5,-2E20)", DOCOMPLEX, @"(1.5,-2.E20)");
     CheckPasteAndCopy(@"1.2.3", DOSTRING, @"1.2.3");
     CheckPasteAndCopy(@"HP 48GX", DOSTRING, @"HP 48GX");
+    CheckSpecialCharacters();
     SetFractionMark(YES);
     CheckPasteAndCopy(@"3.5", DOREAL, @"3,5");
     CheckPasteAndCopy(@"(1,5;-2)", DOCOMPLEX, @"(1,5;-2)");

@@ -27,6 +27,51 @@ NSString *Emu48ObjectPBoardType = @"com.dw.emu48-stack";
 //#
 //################
 
+// The HP 48 uses ISO 8859-1 with own characters for the codes from 0x80 to 0x9F.
+static NSString * const HpCharacters[] = {
+    @"\u2220", @"x\u0304", @"\u2207", @"\u221A", @"\u222B", @"\u03A3", @"\u25B6", @"\u03C0",
+    @"\u2202", @"\u2264", @"\u2265", @"\u2260", @"\u03B1", @"\u2192", @"\u2190", @"\u2193",
+    @"\u2191", @"\u03B3", @"\u03B4", @"\u03B5", @"\u03B7", @"\u03B8", @"\u03BB", @"\u03C1",
+    @"\u03C3", @"\u03C4", @"\u03C9", @"\u0394", @"\u03A0", @"\u03A9", @"\u25A0", @"\u221E"
+};
+#define HP_CHARACTERS_START 0x80
+
+static NSString *StringFromHpText(const BYTE *text, NSUInteger length)
+{
+    NSMutableString *string = [NSMutableString stringWithCapacity: length];
+    NSUInteger i;
+    for (i = 0; i < length; ++i)
+    {
+        const UINT own = text[i] - HP_CHARACTERS_START;
+        if (own < ARRAYSIZEOF(HpCharacters))
+            [string appendString: HpCharacters[own]];
+        else
+            [string appendFormat: @"%C", (unichar)text[i]];
+    }
+    return string;
+}
+
+// Characters that the HP 48 does not have become question marks.
+static NSData *HpTextFromString(NSString *string)
+{
+    NSMutableString *text = [[[string precomposedStringWithCanonicalMapping] mutableCopy] autorelease];
+    NSUInteger i;
+    [text replaceOccurrencesOfString:@"\r\n" withString:@"\n" options:NSLiteralSearch range:NSMakeRange(0, [text length])];
+    [text replaceOccurrencesOfString:@"\u03B2" withString:@"\u00DF" options:NSLiteralSearch range:NSMakeRange(0, [text length])];
+    [text replaceOccurrencesOfString:@"\u03BC" withString:@"\u00B5" options:NSLiteralSearch range:NSMakeRange(0, [text length])];
+    for (i = 0; i < ARRAYSIZEOF(HpCharacters); ++i)
+        [text replaceOccurrencesOfString:HpCharacters[i] withString:[NSString stringWithFormat: @"%C", (unichar)(HP_CHARACTERS_START + i)]
+                                 options:NSLiteralSearch range:NSMakeRange(0, [text length])];
+
+    NSMutableData *data = [NSMutableData dataWithLength: [text length]];
+    for (i = 0; i < [text length]; ++i)
+    {
+        const unichar character = [text characterAtIndex: i];
+        ((LPBYTE)[data mutableBytes])[i] = character <= 0xFF ? (BYTE)character : '?';
+    }
+    return data;
+}
+
 //
 // check if cGroup character is thousands separator
 //
@@ -823,7 +868,7 @@ WORD WriteStack(UINT nStkLevel,LPBYTE lpBuf,DWORD dwSize)	// separated from Load
             for (dwAddr += 5;dwSize-- > 0;dwAddr += 2,++lpbyData)
                 *lpbyData = Read2(dwAddr);
             *lpbyData = 0;					// set EOS
-            str = [NSString stringWithUTF8String: (char *)strStart];
+            str = StringFromHpText(strStart, lpbyData - strStart);
             free(strStart);
             result = YES;
             break;
@@ -948,8 +993,10 @@ cancel:
 - (void)pasteStringRepresentation:(NSError **)outError
 {
 	BOOL bSuccess = NO;
+    NSMutableData *text = [[HpTextFromString(stringRepresentation) mutableCopy] autorelease];
     LPCTSTR lpstrClipdata;
     LPBYTE  lpbyData;
+    [text increaseLengthBy: 1];				// terminating zero
 
 	SuspendDebugger();						// suspend debugger
 	bDbgAutoStateCtrl = FALSE;				// disable automatic debugger state control
@@ -973,7 +1020,7 @@ cancel:
 
 	_ASSERT(nState == SM_SLEEP);
 
-    if ((lpstrClipdata = [stringRepresentation UTF8String]))
+    if (stringRepresentation && (lpstrClipdata = [text bytes]))
     {
         BYTE  byNumber[128];
         DWORD dwAddr;

@@ -85,10 +85,11 @@ JEMAC skin.
 
 # Changelog
 
-## 1.47.4 (not released yet)
+## 1.47.4 (2026-12-22)
 
 * Fix copying numbers from the stack: exponents were missing, and numbers with 12
   digits from 1E12 to 1E14 were copied 10 to 1000 times too small.
+* Copy and paste special characters such as → and π, which arrived as wrong characters.
 * Take over from Emu48 1.68:
   * Copy and paste complex numbers.
   * Paste numbers with spaces around them, with a decimal comma or with thousands
