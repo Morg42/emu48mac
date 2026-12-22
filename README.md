@@ -85,7 +85,7 @@ JEMAC skin.
 
 # Changelog
 
-## 1.47.3 (not released yet)
+## 1.47.3 (2026-12-22)
 
 * Fix the app quitting when a calculator program contains an invalid instruction.
 * Take over fixes from Emu48 1.68:
