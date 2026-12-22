@@ -31,6 +31,8 @@
 //    released  expects the stack and the pending digit left by "held"
 //    badskin   change to "missing.kml" next to the open skin, which must fail
 //    norom     expects an alert that names the missing ROM and where to put it
+//    firststart  like "norom", but with the default skin; then adds the ROM,
+//                clicks the Dock icon and expects a calculator
 //    badrom    expects an alert that the ROM file is not a ROM
 //
 
@@ -81,7 +83,8 @@ static unsigned short MacKeyCodeForDigit(unichar digit)
 #pragma mark - Reporting
 
 static int gFailures = 0;
-static NSString * volatile gExpectedAlert;     // only set by "norom" and "badrom"
+static NSString * volatile gExpectedAlert;     // set in scenarios that expect one
+static volatile int gAlerts = 0;
 static volatile int gTones = 0;
 
 static BOOL Check(BOOL ok, NSString *name, NSString *detail)
@@ -687,12 +690,29 @@ static void CheckRefusedRom(NSArray *texts)
         return;
     for (NSString *text in texts)
         Check([gExpectedAlert containsString: text], [@"alert says " stringByAppendingString: text], gExpectedAlert);
+    Check(1 == gAlerts, @"one alert", [NSString stringWithFormat: @"%d alerts", gAlerts]);
     Check(![Backend() isRunning], @"no calculator without a ROM", @"one is running");
 }
 
 static void RunNoRom(void)
 {
     CheckRefusedRom(@[@"MISSING.48G", [CalcPrefController userCalculatorsPath]]);
+}
+
+static NSString *UserRomPath(void)
+{
+    return [[CalcPrefController userCalculatorsPath] stringByAppendingPathComponent: @"ROM.48G"];
+}
+
+static void RunFirstStart(void)
+{
+    CheckRefusedRom(@[@"ROM.48G", [CalcPrefController userCalculatorsPath]]);
+    NSString *rom = [[[NSProcessInfo processInfo] environment] objectForKey: @"EMU48_SELFTEST_ROM"];
+    if (!Check([[NSFileManager defaultManager] copyItemAtPath:rom toPath:UserRomPath() error:NULL], @"add the ROM", @"cannot copy it"))
+        return;
+    ClickDockIcon();
+    if (CheckOpened())
+        QuitApp();
 }
 
 static void RunBadRom(void)
@@ -729,10 +749,11 @@ static void RunBlank(void)
 // Unexpected alerts become failed checks: nobody is there to answer them.
 + (void)interceptAlerts
 {
-    BOOL expected = [@[@"norom", @"badrom"] containsObject: [self scenario]];
+    BOOL expected = [@[@"norom", @"firststart", @"badrom"] containsObject: [self scenario]];
     Method show = class_getInstanceMethod([NSAlert class], @selector(runModal));
     method_setImplementation(show, imp_implementationWithBlock(^NSModalResponse(NSAlert *alert) {
         NSString *text = [NSString stringWithFormat: @"%@ %@", [alert messageText], [alert informativeText]];
+        ++gAlerts;
         if (expected)
             gExpectedAlert = [text copy];
         else
@@ -769,6 +790,8 @@ static void RunBlank(void)
 + (void)launching:(NSNotification *)notification
 {
     [self stayInBackground];
+    if ([[self scenario] isEqualToString: @"firststart"])
+        [[NSFileManager defaultManager] removeItemAtPath:UserRomPath() error:NULL];
     if ([[[NSProcessInfo processInfo] environment] objectForKey: @"EMU48_SELFTEST_FORGET"])
     {
         Method note = class_getInstanceMethod([CalcDocumentController class], @selector(noteNewRecentDocument:));
@@ -835,6 +858,8 @@ static void RunBlank(void)
             RunBadSkin();
         else if ([scenario isEqualToString: @"norom"])
             RunNoRom();
+        else if ([scenario isEqualToString: @"firststart"])
+            RunFirstStart();
         else if ([scenario isEqualToString: @"badrom"])
             RunBadRom();
         else

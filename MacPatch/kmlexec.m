@@ -73,8 +73,8 @@
                     NSString *romFile = [CalcPrefController pathForCalculatorFile: (NSString *)pLine->nParam[0]];
                     if (nil == romFile)
                     {
-                        errReason = [NSString stringWithFormat: NSLocalizedString(@"The ROM file “%@” is missing. Put it into the folder “%@” and try again.",@""),
-                                     (NSString *)pLine->nParam[0], [CalcPrefController userCalculatorsPath]];
+                        missingRom = [CalcPrefController errorForMissingRom: (NSString *)pLine->nParam[0]];
+                        errReason = [missingRom localizedFailureReason];
                         break;
                     }
                     if ([delegate respondsToSelector:@selector(parsedRomPath:)])

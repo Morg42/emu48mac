@@ -33,6 +33,7 @@
     BOOL romCrcValid;
     BOOL mainBitmapValid;
     NSString *errReason;
+    NSError *missingRom;    // autoreleased, valid while a skin is loaded
     id delegate;
 }
 

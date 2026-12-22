@@ -14,6 +14,7 @@
 #import "kmlparser.h"
 #import "CalcBackend.h"
 #import "CalcView.h"
+#import <objc/message.h>
 #if __IPHONE_OS_VERSION_MIN_REQUIRED >= 30000
 #import <MobileCoreServices/MobileCoreServices.h>
 #endif
@@ -22,6 +23,30 @@
 - (void)refreshPort1WithPluggedStatus:(BOOL)isPlugged writeable:(BOOL)isWriteable;
 - (void)refreshPort2WithFilename:(NSString *)aFilename;
 //- (void)refreshCalculators:(id)aArg;
+@end
+
+
+// Error code in the app's own domain.
+enum { kCalcErrorMissingRom = -2 };
+
+// Handles the button "Show Folder" of the alert about a missing ROM.
+@interface CalcFolderOpener : NSObject
+@end
+
+@implementation CalcFolderOpener
+- (BOOL)attemptRecoveryFromError:(NSError *)error optionIndex:(NSUInteger)index
+{
+    if (1 == index)
+        [[NSWorkspace sharedWorkspace] openURL: [NSURL fileURLWithPath:[CalcPrefController userCalculatorsPath] isDirectory:YES]];
+    return NO;
+}
+
+- (void)attemptRecoveryFromError:(NSError *)error optionIndex:(NSUInteger)index delegate:(id)delegate didRecoverSelector:(SEL)selector contextInfo:(void *)contextInfo
+{
+    BOOL recovered = [self attemptRecoveryFromError:error optionIndex:index];
+    if (delegate)
+        ((void (*)(id, SEL, BOOL, void *))objc_msgSend)(delegate, selector, recovered, contextInfo);
+}
 @end
 
 
@@ -360,6 +385,24 @@ USERDEFAULTS_ACCESSOR_INT(WaveBeep)
             return path;
     }
     return nil;
+}
+
+// Tells the user which ROM file is missing and offers to open its folder.
++ (NSError *)errorForMissingRom:(NSString *)aName
+{
+    NSString *text = [NSString stringWithFormat: NSLocalizedString(@"Emu48 comes without a ROM, because it is copyrighted by Hewlett-Packard. Put your own ROM file into the folder “%@” and name it “%@”. Then click the Emu48 icon in the Dock.",@""),
+                      [self userCalculatorsPath], aName];
+    return [NSError errorWithDomain:[[NSBundle mainBundle] bundleIdentifier] code:kCalcErrorMissingRom userInfo:@{
+        NSLocalizedDescriptionKey: NSLocalizedString(@"The calculator’s ROM is missing.",@""),
+        NSLocalizedFailureReasonErrorKey: text,
+        NSLocalizedRecoverySuggestionErrorKey: text,
+        NSLocalizedRecoveryOptionsErrorKey: @[NSLocalizedString(@"OK",@""), NSLocalizedString(@"Show Folder",@"")],
+        NSRecoveryAttempterErrorKey: [[[CalcFolderOpener alloc] init] autorelease]}];
+}
+
++ (BOOL)isMissingRomError:(NSError *)aError
+{
+    return kCalcErrorMissingRom == [aError code] && [[aError domain] isEqualToString: [[NSBundle mainBundle] bundleIdentifier]];
 }
 
 + (NSArray *)calculatorsAtPath:(NSString *)aCalcPath

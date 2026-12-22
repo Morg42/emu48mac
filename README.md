@@ -18,7 +18,8 @@ the second Mac release with the core of Emu48 1.47.
 
 ## Install
 
-There are two ways to get the app. Either way, add your ROM afterwards.
+There are two ways to get the app. Either way, you have to add your ROM: the app
+tells you where to put it. The skins are already in the app.
 
 ### Download
 

@@ -398,7 +398,11 @@ static NSString * const kLastCalculator = @"LastCalculator";
     {
         CalcDocument * doc = [self openDocumentWithContentsOfURL:[NSURL fileURLWithPath: path] display:YES error:&err];
         //id doc = [self makeUntitledDocumentOfType:@"com.dw.emu48-state" error:&err];
-        if (nil == doc && err)
+        if (nil == doc && [CalcPrefController isMissingRomError: err])
+        {
+            [self presentError: err];
+        }
+        else if (nil == doc && err)
         {
             NSMutableDictionary *userInfo = [NSMutableDictionary dictionary];
             [userInfo setObject:[[NSString stringWithFormat: NSLocalizedString(@"The document “%@” could not be opened.",@""), [path lastPathComponent]] stringByAppendingFormat: @" %@", [err localizedFailureReason]] forKey:NSLocalizedDescriptionKey];

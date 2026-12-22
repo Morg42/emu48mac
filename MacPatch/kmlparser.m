@@ -458,7 +458,9 @@ quit:
 	}
 	else
 	{
-        if (errReason && outError)
+        if (missingRom && outError)
+            *outError = missingRom;
+        else if (errReason && outError)
         {
             *outError = [NSError errorWithDomain:[[NSBundle mainBundle] bundleIdentifier]
                                             code:-1
@@ -485,6 +487,7 @@ quit:
     romCrcValid     = NO;
     mainBitmapValid = NO;
     errReason = nil;
+    missingRom = nil;
 }
 
 

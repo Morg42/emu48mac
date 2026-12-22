@@ -17,8 +17,9 @@ The GPL of the program does not cover the skins; they belong to their authors.
 The ROM is copyrighted by Hewlett-Packard, so you have to supply your own, for
 example read out from your HP 48GX. Name it `ROM.48G` and put it into either
 
-- `~/Library/Application Support/Emu48/Calculators/`, where the app finds it
-  after a restart, or
+- `~/Library/Application Support/Emu48/Calculators/`. If the ROM is missing, the
+  app says so and can open this folder. Click its Dock icon once the ROM is there.
+  You do not need to copy the skins. Or
 - this folder before you build, which puts it into the app. Git ignores it here.
   The self test needs it in this folder.
 

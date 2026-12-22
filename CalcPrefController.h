@@ -33,6 +33,8 @@ enum {
 
 + (NSString *)userCalculatorsPath;
 + (NSString *)pathForCalculatorFile:(NSString *)aName;
++ (NSError *)errorForMissingRom:(NSString *)aName;
++ (BOOL)isMissingRomError:(NSError *)aError;
 
 - (int)DefaultCalculator;
 - (void)setDefaultCalculator:(int)aIndex;

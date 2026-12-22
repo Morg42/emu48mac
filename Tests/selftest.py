@@ -30,6 +30,7 @@ from xcode import ROOT, app_path, build  # noqa: E402
 
 DERIVED_DATA = Path.home() / "Library/Caches/emu48-selftest"
 APP = app_path(DERIVED_DATA)
+APP_WITHOUT_ROM = DERIVED_DATA / "without-rom/Emu48.app"
 INFO_PLIST = DERIVED_DATA / "SelfTest-Info.plist"
 TEST_BUILD = (
     f"INFOPLIST_FILE={INFO_PLIST}",
@@ -62,12 +63,14 @@ class Case:
 
     Only one case may reopen the calculator used last: the app remembers it in
     its preferences, which all homes share. prepare fills the home folder.
+    app is the copy of the test app to start.
     """
 
     name: str
     launches: list[Launch]
     reopens: bool = False
     prepare: Callable[[Path], None] | None = None
+    app: Path = APP
 
 
 @dataclass
@@ -123,6 +126,7 @@ def cases() -> list[Case]:
             Launch("badskin", "{home}/skins/shared.kml"), Launch("typing", "{home}/skins/own.kml"),
             Launch("norom", "{home}/skins/missing.kml"), Launch("badrom", "{home}/skins/broken.kml"),
         ], prepare=add_own_skins),
+        Case("first start of a download", [Launch("firststart"), Launch("firststart")], app=APP_WITHOUT_ROM),
         Case("save and restore", [
             Launch("save"), Launch("resume"), Launch("resumed"),
             Launch("closebutton"), Launch("resumed"),
@@ -142,14 +146,14 @@ def stall(process: subprocess.Popen[str]) -> None:
         process.send_signal(signal.SIGCONT)
 
 
-def run_launch(launch: Launch, home: Path, reopens: bool = False) -> list[str]:
+def run_launch(launch: Launch, home: Path, reopens: bool = False, app: Path = APP) -> list[str]:
     """Run the app once and return its check lines."""
-    command = [str(APP / "Contents/MacOS/Emu48")]
+    command = [str(app / "Contents/MacOS/Emu48")]
     if launch.document:
-        command.append(launch.document.format(app=APP, home=home))
+        command.append(launch.document.format(app=app, home=home))
     for name, value in launch.settings.items():
         command += [f"-{name}", value]
-    env = dict(os.environ, CFFIXED_USER_HOME=str(home), EMU48_SELFTEST_SCENARIO=launch.scenario)
+    env = dict(os.environ, CFFIXED_USER_HOME=str(home), EMU48_SELFTEST_SCENARIO=launch.scenario, EMU48_SELFTEST_ROM=str(ROM))
     if not reopens:
         env["EMU48_SELFTEST_FORGET"] = "1"
     process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
@@ -183,7 +187,7 @@ def run_case(case: Case) -> Result:
         if case.prepare:
             case.prepare(home)
         for launch in case.launches:
-            lines += run_launch(launch, home, case.reopens)
+            lines += run_launch(launch, home, case.reopens, case.app)
             if any(line.startswith("FAIL") for line in lines):
                 break
     return Result(case.name, lines)
@@ -201,6 +205,10 @@ def build_app() -> None:
     info = plistlib.loads((ROOT / "macosx/Info.plist").read_bytes())
     INFO_PLIST.write_bytes(plistlib.dumps(info | {"LSBackgroundOnly": True}))
     build(DERIVED_DATA, *TEST_BUILD)
+    shutil.rmtree(APP_WITHOUT_ROM, ignore_errors=True)
+    shutil.copytree(APP, APP_WITHOUT_ROM, symlinks=True)
+    (APP_WITHOUT_ROM / "Contents/Resources/Calculators" / ROM.name).unlink()
+    subprocess.run(["codesign", "--force", "--sign", "-", str(APP_WITHOUT_ROM)], check=True, capture_output=True)
 
 
 def main() -> int:

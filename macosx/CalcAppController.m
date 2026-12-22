@@ -167,6 +167,8 @@ VOID UpdateWindowStatus(VOID){}
             return YES;
         if (err)
             [dc presentError: err];
+        if ([CalcPrefController isMissingRomError: err])
+            return YES;
     }
 
     if ([newCalcMenu numberOfItems] > 0)
