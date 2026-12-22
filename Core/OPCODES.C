@@ -954,9 +954,13 @@ VOID o800(LPBYTE I) // OUT=CS
 
 VOID o801(LPBYTE I) // OUT=C
 {
+	WORD wOut;
 	w.cycles+=6;
 	w.pc+=3;
-	w.out = (WORD)Npack(w.C, 3);
+	wOut = (WORD) Npack(w.C, 3);
+	if (((wOut ^ w.out) & 0x800) != 0)		// beeper bit OR[11] changed
+		SoundOut(&w,wOut);
+	w.out = wOut;
 	ScanKeyboard(FALSE,FALSE);				// 1ms keyboard poll
 	return;
 }

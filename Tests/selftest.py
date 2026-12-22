@@ -88,6 +88,8 @@ class Result:
 def add_own_skins(home: Path) -> None:
     """Skins without a ROM next to them; they differ only in the ROM they name.
 
+    An empty patch file next to them leaves the ROM's own beep routine in place.
+
     shared.kml uses the app's ROM, own.kml a packed one in the user's calculator
     folder, the ROM of missing.kml does not exist and that of broken.kml is none.
     """
@@ -98,6 +100,7 @@ def add_own_skins(home: Path) -> None:
     script = (SKINS / "JEMAC.KML").read_text("latin-1")
     for skin, rom in (("shared", ROM.name), ("own", "OWN.48G"), ("missing", "MISSING.48G"), ("broken", "BROKEN.48G")):
         (folder / f"{skin}.kml").write_text(script.replace(ROM.name, rom), "latin-1")
+    (folder / "BEEP.48").write_text("; no patch\n")
     calculators = home / "Library/Application Support/Emu48/Calculators"
     calculators.mkdir(parents=True)
     nibbles = ROM.read_bytes()
@@ -123,6 +126,8 @@ def cases() -> list[Case]:
         Case("key held while saving", [Launch("held", first, settings=often), Launch("released", state)]),
         Case("CPU instructions", [Launch("cpu", first)]),
         Case("ON key", [Launch("onkey", first), Launch("onkey", first, stalls=True)]),
+        Case("sound", [Launch("sound", first)]),
+        Case("sound of the original ROM", [Launch("sound", "{home}/skins/shared.kml")], prepare=add_own_skins),
         Case("copy and paste", [Launch("clipboard", first)]),
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
         Case("skins without a ROM", [

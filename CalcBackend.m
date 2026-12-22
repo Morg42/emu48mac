@@ -12,7 +12,7 @@
 #import "timer.h"
 #import "files.h"
 #import "stack.h"
-#import "external.h"
+#import "sound.h"
 #import "CalcView.h"
 #import "lcd.h"
 #import "rawlcd.h"
@@ -21,9 +21,6 @@
 #import "IO.H"
 #import <sys/stat.h>
 #import <sys/mman.h>
-#if TARGET_OS_IPHONE
-#import <AudioToolbox/AudioToolbox.h>
-#endif
 
 
 CalcBackend *gSharedCalcBackend = nil;
@@ -53,8 +50,8 @@ CalcBackend *gSharedCalcBackend = nil;
 
 - (void)loadEngine
 {
-    if (nil == toneGenerator)
-        toneGenerator = [[CalcToneGenerator alloc] init];
+    if (nil == engine)
+        SetSoundOutput([[self class] soundOutput]);
     if (nil == debugModel)
         debugModel = [[CalcDebugger alloc] init];
     if (nil == timer)
@@ -72,8 +69,7 @@ CalcBackend *gSharedCalcBackend = nil;
         [timer release];  timer = nil;
     if(debugModel)
         [debugModel release]; debugModel = nil;
-    if(toneGenerator)
-        [toneGenerator release]; toneGenerator = nil;
+    SetSoundOutput(nil);
 }
 
 - (BOOL)makeUntitledCalcWithKml:(NSString *)aFilename error:(NSError **)outError
@@ -191,28 +187,10 @@ CalcBackend *gSharedCalcBackend = nil;
     return debugModel;
 }
 
-- (void)playToneWithFrequency:(DWORD)freq duration:(DWORD)duration
++ (id<CalcSoundOutput>)soundOutput
 {
-    [toneGenerator playToneWithFrequency:freq duration:duration];
+    return [[[CalcAudioOutput alloc] init] autorelease];
 }
-
-#if TARGET_OS_IPHONE
-- (void)interruptToneWithState:(UInt32)aInterruptState
-{
-    switch (aInterruptState)
-    {
-        case kAudioSessionBeginInterruption:
-            [toneGenerator release]; toneGenerator = nil;
-            break;
-        case kAudioSessionEndInterruption:
-            if (nil == toneGenerator)
-                toneGenerator = [[CalcToneGenerator alloc] init];
-            break;
-        default:
-            break;
-    }
-}
-#endif
 
 - (KmlLine *)If:(KmlLine *)pLine
       condition:(BOOL)bCondition

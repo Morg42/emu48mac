@@ -11,6 +11,7 @@
 		CE162021106C2B3F00FC77C1 /* Calculators in Resources */ = {isa = PBXBuildFile; fileRef = CE16201F106C2B3F00FC77C1 /* Calculators */; };
 		CE1648CC0FCCE1E20059D4E9 /* DISASM.C in Sources */ = {isa = PBXBuildFile; fileRef = E588F46B05E34BE300D6B3EC /* DISASM.C */; };
 		CE4BF5381050ED7A00BE4206 /* CalcDebugPanelController.m in Sources */ = {isa = PBXBuildFile; fileRef = CE4BF5371050ED7A00BE4206 /* CalcDebugPanelController.m */; };
+		CE48AA042F00000100E48001 /* sound.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA032F00000100E48001 /* sound.m */; };
 		CE48AA022F00000100E48001 /* SelfTest.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA012F00000100E48001 /* SelfTest.m */; };
 		CE5CC4560F8C574700EFC5FE /* clear_log.tiff in Resources */ = {isa = PBXBuildFile; fileRef = CEBB14600F8ADB9F00F72D81 /* clear_log.tiff */; };
 		CE5CC4570F8C574700EFC5FE /* continue.tiff in Resources */ = {isa = PBXBuildFile; fileRef = E5F4815205E621CF00A800C7 /* continue.tiff */; };
@@ -29,7 +30,7 @@
 		CEA7D7C50F64E39200FFFCB2 /* RPL.C in Sources */ = {isa = PBXBuildFile; fileRef = E588F48005E34BE300D6B3EC /* RPL.C */; };
 		CEA911360F809A0A0092B055 /* APPLE.C in Sources */ = {isa = PBXBuildFile; fileRef = CEA7D7F00F64EA3000FFFCB2 /* APPLE.C */; };
 		CEB14C350F7C7090006F561E /* files.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB14C330F7C7090006F561E /* files.m */; };
-		CEB5EBDD103E190B0003C6B3 /* OpenAL.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEB5EBDC103E190B0003C6B3 /* OpenAL.framework */; };
+		CEB5EBDD103E190B0003C6B3 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEB5EBDC103E190B0003C6B3 /* AudioToolbox.framework */; };
 		CF6FDFF5ED288F28E4D2185D /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 257666898437A6ED1800B76A /* QuartzCore.framework */; };
 		CEB8E6AF103F01A30023F4DB /* external.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB8E6AE103F01A30023F4DB /* external.m */; };
 		CEC00D3D100E9DE900F21A1F /* stack.m in Sources */ = {isa = PBXBuildFile; fileRef = CEC00D3C100E9DE900F21A1F /* stack.m */; };
@@ -99,6 +100,7 @@
 		CE16201F106C2B3F00FC77C1 /* Calculators */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Calculators; sourceTree = "<group>"; };
 		CE4BF5361050ED7A00BE4206 /* CalcDebugPanelController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = CalcDebugPanelController.h; sourceTree = "<group>"; };
 		CE4BF5371050ED7A00BE4206 /* CalcDebugPanelController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CalcDebugPanelController.m; sourceTree = "<group>"; };
+		CE48AA032F00000100E48001 /* sound.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = sound.m; sourceTree = "<group>"; };
 		CE48AA012F00000100E48001 /* SelfTest.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SelfTest.m; sourceTree = "<group>"; };
 		CE5CC4630F8C577700EFC5FE /* settings.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = settings.icns; sourceTree = "<group>"; };
 		CE5CC4640F8C577700EFC5FE /* startup.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = startup.tiff; sourceTree = "<group>"; };
@@ -110,7 +112,7 @@
 		CEA7D7F30F64EA3000FFFCB2 /* STACK.C */ = {isa = PBXFileReference; explicitFileType = sourcecode.c.c; fileEncoding = 5; lineEnding = 0; path = STACK.C; sourceTree = "<group>"; };
 		CEB14C330F7C7090006F561E /* files.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = files.m; sourceTree = "<group>"; };
 		CEB14C340F7C7090006F561E /* files.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = files.h; sourceTree = "<group>"; };
-		CEB5EBDC103E190B0003C6B3 /* OpenAL.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = OpenAL.framework; path = System/Library/Frameworks/OpenAL.framework; sourceTree = SDKROOT; };
+		CEB5EBDC103E190B0003C6B3 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
 		257666898437A6ED1800B76A /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		CEB8E6AD103F01A30023F4DB /* external.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = external.h; sourceTree = "<group>"; };
 		CEB8E6AE103F01A30023F4DB /* external.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = external.m; sourceTree = "<group>"; };
@@ -214,7 +216,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E5B21D2A0728F2370095F171 /* Cocoa.framework in Frameworks */,
-				CEB5EBDD103E190B0003C6B3 /* OpenAL.framework in Frameworks */,
+				CEB5EBDD103E190B0003C6B3 /* AudioToolbox.framework in Frameworks */,
 				CF6FDFF5ED288F28E4D2185D /* QuartzCore.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -226,7 +228,7 @@
 			isa = PBXGroup;
 			children = (
 				1058C7A7FEA54F5311CA2CBB /* Cocoa.framework */,
-				CEB5EBDC103E190B0003C6B3 /* OpenAL.framework */,
+				CEB5EBDC103E190B0003C6B3 /* AudioToolbox.framework */,
 				257666898437A6ED1800B76A /* QuartzCore.framework */,
 			);
 			name = "Linked Frameworks";
@@ -379,6 +381,7 @@
 				E5C108A505EE3FBA00A800F4 /* engine.m */,
 				CEB8E6AD103F01A30023F4DB /* external.h */,
 				CEB8E6AE103F01A30023F4DB /* external.m */,
+				CE48AA032F00000100E48001 /* sound.m */,
 				CEB14C340F7C7090006F561E /* files.h */,
 				CEB14C330F7C7090006F561E /* files.m */,
 				E58D9CFB05EBD5CE009A845C /* kmlexec.m */,
@@ -553,6 +556,7 @@
 				CE118AA6106249F300983F7E /* ToggleToolbarItem.m in Sources */,
 				CEC2CA6010669F2500FECD2D /* MixedButtonCell.m in Sources */,
 				CE48AA022F00000100E48001 /* SelfTest.m in Sources */,
+				CE48AA042F00000100E48001 /* sound.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

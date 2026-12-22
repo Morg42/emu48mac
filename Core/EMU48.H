@@ -176,6 +176,7 @@ extern BOOL    bInterrupt;
 extern UINT    nState;
 extern UINT    nNextState;
 extern BOOL    bRealSpeed;
+extern UINT    nOpcSlow;
 extern BOOL    bKeySlow;
 extern BOOL    bCommInit;
 extern CHIPSET Chipset;
@@ -203,6 +204,7 @@ extern WORD    wInstrRp;
 extern VOID    SuspendDebugger(VOID);
 extern VOID    ResumeDebugger(VOID);
 extern VOID    CheckSerial(VOID);
+extern VOID    InitAdjustSpeed(VOID);
 extern VOID    AdjKeySpeed(VOID);
 extern VOID    SetSpeed(BOOL bAdjust);
 extern VOID    UpdateKdnBit(VOID);
@@ -340,6 +342,10 @@ extern BOOL  bWaveBeep;
 extern DWORD dwWaveVol;
 extern VOID  External(CHIPSET* w);
 extern VOID  RCKBp(CHIPSET* w);
+
+// Sound.m
+extern VOID  SoundOut(CHIPSET* w, WORD wOut);
+extern VOID  SoundBeep(DWORD dwFrequency, DWORD dwDuration);
 
 // DDEserv.c
 extern HDDEDATA CALLBACK DdeCallback(UINT, UINT, HCONV, HSZ, HSZ, HDDEDATA, DWORD, DWORD);

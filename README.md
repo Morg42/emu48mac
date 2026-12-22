@@ -85,6 +85,13 @@ JEMAC skin.
 
 # Changelog
 
+## 1.47.5 (not released yet)
+
+* Play sound that programs make themselves, such as games. This emulates the beeper
+  like Emu48 1.68.
+* Play beeps one after the other instead of cutting them off.
+* Use a current audio system of macOS instead of OpenAL.
+
 ## 1.47.4 (2026-12-22)
 
 * Fix copying numbers from the stack: exponents were missing, and numbers with 12

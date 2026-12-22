@@ -33,6 +33,7 @@
 //    onkey     switch the calculator off and on; the runner stalls the app
 //              meanwhile
 //    clipboard  paste and copy numbers through a private clipboard
+//    sound     play tones and measure them
 //    badskin   change to "missing.kml" next to the open skin, which must fail
 //    norom     expects an alert that names the missing ROM and where to put it
 //    firststart  like "norom", but with the default skin; then adds the ROM,
@@ -56,6 +57,7 @@
 #import "CalcPrefPanelController.h"
 #import "CalcView.h"
 #import "files.h"
+#import "sound.h"
 #import "stack.h"
 #import <objc/runtime.h>
 
@@ -97,7 +99,6 @@ static unsigned short MacKeyCodeForDigit(unichar digit)
 static int gFailures = 0;
 static NSString * volatile gExpectedAlert;     // set in scenarios that expect one
 static volatile int gAlerts = 0;
-static volatile int gTones = 0;
 
 static BOOL Check(BOOL ok, NSString *name, NSString *detail)
 {
@@ -116,6 +117,80 @@ static void Finish(void)
     fflush(stdout);
     _exit(gFailures ? 1 : 0);
 }
+
+
+#pragma mark - Sound
+
+// Records the sound instead of playing it, at the speed of a real output.
+@interface SoundRecorder : NSObject <CalcSoundOutput>
+{
+    NSMutableData *samples;
+    NSDate *start;
+}
+@end
+
+@implementation SoundRecorder
++ (SoundRecorder *)shared
+{
+    static SoundRecorder *recorder = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ recorder = [[SoundRecorder alloc] init]; [recorder reset]; });
+    return recorder;
+}
+
+- (void)reset
+{
+    @synchronized (self)
+    {
+        [samples release];
+        samples = [[NSMutableData alloc] init];
+        [start release];
+        start = nil;
+    }
+}
+
+- (void)playSamples:(const int16_t *)newSamples count:(NSUInteger)count
+{
+    @synchronized (self)
+    {
+        if (nil == start)
+            start = [[NSDate alloc] init];
+        [samples appendBytes:newSamples length:count * sizeof(*newSamples)];
+    }
+}
+
+- (NSTimeInterval)duration
+{
+    @synchronized (self) { return (NSTimeInterval)[samples length] / sizeof(int16_t) / SOUND_SAMPLE_RATE; }
+}
+
+- (NSTimeInterval)waitingTime
+{
+    @synchronized (self) { return fmax(0, [self duration] + [start timeIntervalSinceNow]); }
+}
+
+- (double)frequency
+{
+    @synchronized (self)
+    {
+        const int16_t *sample = [samples bytes];
+        const NSUInteger count = [samples length] / sizeof(*sample);
+        NSUInteger i, first = 0, last = 0, periods = 0;
+        for (i = 1; i < count; ++i)
+        {
+            if (sample[i - 1] < 0 && sample[i] >= 0)
+            {
+                if (0 == first)
+                    first = i;
+                else
+                    ++periods;
+                last = i;
+            }
+        }
+        return periods ? (double)periods * SOUND_SAMPLE_RATE / (last - first) : 0;
+    }
+}
+@end
 
 
 #pragma mark - Event loop access
@@ -453,7 +528,7 @@ static void RunSession(void)
         return;
     RunInEventLoop(^{ skin = [[Backend() selfTestKmlName] copy]; });
     DeclineMemoryRecovery();
-    Check(gTones > 0, @"beep after clearing the memory", @"the calculator played no tone");
+    Check([[SoundRecorder shared] duration] > 0, @"beep after clearing the memory", @"the calculator played no tone");
     CheckClock();
     CheckDisplay(skin);
     CheckInput(skin);
@@ -604,6 +679,76 @@ static void RunCpu(void)
     });
     CheckInput(@"after running instructions:");
 }
+
+#pragma mark - Tones
+
+static void TypeLetters(NSString *letters)
+{
+    static const MatrixKey alpha = {3, 32};
+    static const MatrixKey keys[] = {{1, 16}, {8, 16}, {8, 8}, {8, 4}, {8, 2}, {8, 1}, {2, 16}, {7, 16}, {7, 8}, {7, 4}, {7, 2}, {7, 1}, {0, 16}, {6, 16}, {6, 8}, {6, 4}};
+    NSUInteger i;
+    Tap(alpha);
+    Tap(alpha);
+    for (i = 0; i < [letters length]; ++i)
+        Tap(keys[[letters characterAtIndex: i] - 'A']);
+}
+
+// Plays a tone with the command BEEP and compares it with what was asked for.
+static void CheckTone(int frequency, int tenths)
+{
+    static const MatrixKey space = {0, 2}, point = {0, 4};
+    SoundRecorder *recorder = [SoundRecorder shared];
+    TapDigits([NSString stringWithFormat: @"%d", frequency]);
+    Tap(space);
+    Tap(point);
+    TapDigits([NSString stringWithFormat: @"%d", tenths]);
+    TypeLetters(@"BEEP");
+    [recorder reset];
+    NSDate *start = [NSDate date];
+    Tap(kKeyEnter);
+    WaitUntil(^BOOL{ return [recorder duration] > 0; });
+    WaitUntilIdle();
+    const NSTimeInterval elapsed = -[start timeIntervalSinceNow];
+    NSString *name = [NSString stringWithFormat: @"%d Hz for 0.%d s", frequency, tenths];
+    NSString *detail = [NSString stringWithFormat: @"%.1f Hz for %.3f s within %.3f s", [recorder frequency], [recorder duration], elapsed];
+    const BOOL ok = fabs([recorder frequency] / frequency - 1) < 0.03 && fabs([recorder duration] / (tenths * 0.1) - 1) < 0.05
+        && elapsed > tenths * 0.1 - 0.1;
+    Check(ok, name, detail);
+}
+
+// Plays silence through the real output, again after it went idle.
+static void CheckAudioOutput(void)
+{
+    static const int16_t silence[SOUND_SAMPLE_RATE / 2];
+    CalcAudioOutput *output = [[CalcAudioOutput alloc] init];
+    int i;
+    if (!Check(nil != output, @"audio output", @"cannot be opened"))
+        return;
+    for (i = 1; i <= 2; ++i)
+    {
+        NSDate *start = [NSDate date];
+        [output playSamples:silence count:ARRAYSIZEOF(silence)];
+        while ([output waitingTime] > 0 && [start timeIntervalSinceNow] > -TIMEOUT)
+            [NSThread sleepForTimeInterval: 0.005];
+        const NSTimeInterval elapsed = -[start timeIntervalSinceNow];
+        Check(elapsed > 0.3 && elapsed < 1.5, [NSString stringWithFormat: @"audio output plays, round %d", i], [NSString stringWithFormat: @"0.5 s took %.2f s", elapsed]);
+        [NSThread sleepForTimeInterval: 1.3];
+    }
+    [output release];
+}
+
+static void RunSound(void)
+{
+    if (!CheckOpened())
+        return;
+    CheckAudioOutput();
+    DeclineMemoryRecovery();
+    CheckTone(440, 5);
+    CheckTone(1000, 3);
+    CheckTone(2000, 9);
+    CheckInput(@"after tones:");
+}
+
 
 #pragma mark - Clipboard
 
@@ -1019,12 +1164,12 @@ static void RunBlank(void)
     }));
 }
 
-// Counts tones instead of playing them, creates all windows invisible and never
+// Records sound instead of playing it, creates all windows invisible and never
 // takes the focus. The test build is also marked LSBackgroundOnly.
 + (void)stayInBackground
 {
-    method_setImplementation(class_getInstanceMethod([CalcBackend class], @selector(playToneWithFrequency:duration:)),
-                             imp_implementationWithBlock(^(CalcBackend *backend, DWORD frequency, DWORD duration) { ++gTones; }));
+    method_setImplementation(class_getClassMethod([CalcBackend class], @selector(soundOutput)),
+                             imp_implementationWithBlock(^id(Class backend) { return [SoundRecorder shared]; }));
 
     typedef id (*Initializer)(id, SEL, NSRect, NSWindowStyleMask, NSBackingStoreType, BOOL);
     SEL selector = @selector(initWithContentRect:styleMask:backing:defer:);
@@ -1117,6 +1262,8 @@ static void RunBlank(void)
             RunOnKey();
         else if ([scenario isEqualToString: @"clipboard"])
             RunClipboard();
+        else if ([scenario isEqualToString: @"sound"])
+            RunSound();
         else if ([scenario isEqualToString: @"badskin"])
             RunBadSkin();
         else if ([scenario isEqualToString: @"norom"])

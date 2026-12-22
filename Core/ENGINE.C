@@ -25,6 +25,7 @@ UINT    nState = SM_INVALID;
 UINT    nNextState = SM_RUN;
 BOOL    bRealSpeed = FALSE;
 BOOL    bKeySlow = FALSE;					// slow down for key emulation
+UINT    nOpcSlow = 0;						// no. of opcodes to slow down
 BOOL    bCommInit = FALSE;					// COM port not open
 
 CHIPSET Chipset;
@@ -285,7 +286,7 @@ static __inline VOID CheckDisp(BOOL bSync)
 
 static __inline VOID AdjustSpeed(VOID)		// adjust emulation speed
 {
-	if (bCpuSlow || bKeySlow)				// emulation slow down
+	if (bCpuSlow || bKeySlow || nOpcSlow > 0) // emulation slow down
 	{
 		DWORD dwCycles,dwTicks;
 
@@ -297,8 +298,12 @@ static __inline VOID AdjustSpeed(VOID)		// adjust emulation speed
 				LARGE_INTEGER lAct;
 #if TARGET_OS_MAC
                 struct timeval tv;
-                VERIFY(QueryPerformanceCounter(&lAct));
-                dwTicks = lAct.LowPart - dwSpeedRef;
+                do
+                {
+                    VERIFY(QueryPerformanceCounter(&lAct));
+                    dwTicks = lAct.LowPart - dwSpeedRef;
+                }
+                while (nOpcSlow > 0 && dwTicks < dwTickRef); // too short for a sleep
                 if (dwTicks < dwTickRef)
                 {
                     tv.tv_sec = 0;
@@ -319,6 +324,8 @@ static __inline VOID AdjustSpeed(VOID)		// adjust emulation speed
 				dwOldCyc += T2CYCLES;		// adjust cycles reference
 				dwSpeedRef += dwTickRef;	// adjust reference time
 			}
+
+			if (nOpcSlow > 0) --nOpcSlow;	// decr. slow down opcode counter
 		}
 		LeaveCriticalSection(&csSlowLock);
 	}
@@ -342,48 +349,49 @@ VOID CheckSerial(VOID)
 	return;
 }
 
+VOID InitAdjustSpeed(VOID)
+{
+	// slow down function not initalized
+	if (!bCpuSlow && !bKeySlow && nOpcSlow == 0)
+	{
+		LARGE_INTEGER lTime;				// sample timer ticks
+
+		EnterCriticalSection(&csSlowLock);
+		{
+			// save reference cycles
+			dwOldCyc = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
+			QueryPerformanceCounter(&lTime);// get timer ticks
+			dwSpeedRef = lTime.LowPart;		// save reference time
+		}
+		LeaveCriticalSection(&csSlowLock);
+	}
+	return;
+}
+
 VOID AdjKeySpeed(VOID)						// slow down key repeat
 {
 	WORD i;
 	BOOL bKey;
 
-	if (bCpuSlow) return;					// no need to slow down
-
 	bKey = FALSE;							// search for a pressed key
 	for (i = 0;i < ARRAYSIZEOF(Chipset.Keyboard_Row) && !bKey;++i)
 		bKey = (Chipset.Keyboard_Row[i] != 0);
 
-	EnterCriticalSection(&csSlowLock);
+	if (bKey)								// key pressed
 	{
-		if (!bKeySlow && bKey)				// key pressed, init variables
-		{
-			LARGE_INTEGER lTime;			// sample timer ticks
-			// save reference cycles
-			dwOldCyc = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
-			QueryPerformanceCounter(&lTime); // get timer ticks
-			dwSpeedRef = lTime.LowPart;		// save reference time
-		}
-		bKeySlow = bKey;					// save new state
+		InitAdjustSpeed();					// init variables if necessary
 	}
-	LeaveCriticalSection(&csSlowLock);
+	bKeySlow = bKey;						// save new state
 	return;
 }
 
 VOID SetSpeed(BOOL bAdjust)					// set emulation speed
 {
-	EnterCriticalSection(&csSlowLock);
+	if (bAdjust)							// switch to real speed
 	{
-		if (bAdjust)						// switch to real speed
-		{
-			LARGE_INTEGER lTime;			// sample timer ticks
-			// save reference cycles
-			dwOldCyc = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
-			QueryPerformanceCounter(&lTime); // get timer ticks
-			dwSpeedRef = lTime.LowPart;		// save reference time
-		}
-		bCpuSlow = bAdjust;					// save emulation speed
+		InitAdjustSpeed();					// init variables if necessary
 	}
-	LeaveCriticalSection(&csSlowLock);
+	bCpuSlow = bAdjust;						// save emulation speed
 	return;
 }
 
@@ -638,6 +646,7 @@ loop:
 				dwOldCyc = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
 				QueryPerformanceCounter(&lDummyInt);
 				dwSpeedRef = lDummyInt.LowPart;
+				nOpcSlow = 0;				// no opcodes to slow down
 			}
 		}
 		if (Chipset.SoftInt)

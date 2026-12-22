@@ -4,6 +4,7 @@
  *   This file is part of Emu48
  *
  *   Copyright (C) 1995 Sebastien Carlier
+ *   Modified in 2026, see README.md.
  *
  */
 #include "pch.h"
@@ -994,6 +995,26 @@ VOID IOBit(DWORD d, BYTE b, BOOL s)			// set/clear bit in I/O section
 	LeaveCriticalSection(&csIOLock);
 }
 
+// timer2 value for a program, which may measure the CPU speed with it
+static DWORD ReadT2Acc(VOID)
+{
+	static DWORD dwCyc = 0;					// CPU cycle counter at last timer2 read access
+
+	DWORD dwCycDif;
+
+	// CPU cycles since last call
+	dwCycDif = (DWORD) (Chipset.cycles & 0xFFFFFFFF) - dwCyc;
+	dwCyc = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
+
+	// maybe CPU speed measurement, slow down the next 10 CPU opcodes
+	if (dwCycDif < 150)
+	{
+		InitAdjustSpeed();					// init variables if necessary
+		nOpcSlow = 10;						// slow down next 10 opcodes
+	}
+	return ReadT2();
+}
+
 VOID ReadIO(BYTE *a, DWORD d, DWORD s, BOOL bUpdate)
 {
 	BOOL bNINT,bNINT2;
@@ -1219,14 +1240,14 @@ VOID ReadIO(BYTE *a, DWORD d, DWORD s, BOOL bUpdate)
 		case 0x35: *a = 0; break;
 		case 0x36: *a = 0; break;
 		case 0x37: *a = ReadT1(); break;
-		case 0x38: Nunpack(a, ReadT2()    , s); return;
-		case 0x39: Nunpack(a, ReadT2()>> 4, s); return;
-		case 0x3A: Nunpack(a, ReadT2()>> 8, s); return;
-		case 0x3B: Nunpack(a, ReadT2()>>12, s); return;
-		case 0x3C: Nunpack(a, ReadT2()>>16, s); return;
-		case 0x3D: Nunpack(a, ReadT2()>>20, s); return;
-		case 0x3E: Nunpack(a, ReadT2()>>24, s); return;
-		case 0x3F: Nunpack(a, ReadT2()>>28, s); return;
+		case 0x38: Nunpack(a, ReadT2Acc()    , s); return;
+		case 0x39: Nunpack(a, ReadT2Acc()>> 4, s); return;
+		case 0x3A: Nunpack(a, ReadT2Acc()>> 8, s); return;
+		case 0x3B: Nunpack(a, ReadT2Acc()>>12, s); return;
+		case 0x3C: Nunpack(a, ReadT2Acc()>>16, s); return;
+		case 0x3D: Nunpack(a, ReadT2Acc()>>20, s); return;
+		case 0x3E: Nunpack(a, ReadT2Acc()>>24, s); return;
+		case 0x3F: Nunpack(a, ReadT2Acc()>>28, s); return;
 		default: *a = Chipset.IORam[d];
 		}
 		d++; a++;

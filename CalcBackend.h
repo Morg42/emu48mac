@@ -14,8 +14,9 @@
 @class CalcState;
 @class CalcView;
 @class CalcDebugger;
-@class CalcToneGenerator;
 
+
+@protocol CalcSoundOutput;
 
 @interface CalcBackend : NSObject
 {
@@ -23,7 +24,6 @@
     CalcEngine *engine;
     CalcTimer  *timer;
     CalcDebugger *debugModel;
-    CalcToneGenerator *toneGenerator;
 
     CalcState *state;
     NSMutableArray *backups;
@@ -44,6 +44,7 @@
     BOOL isRunning;
 }
 + (CalcBackend *)sharedBackend;
++ (id<CalcSoundOutput>)soundOutput;
 - (BOOL)makeUntitledCalcWithKml:(NSString *)aFilename error:(NSError **)outError;
 - (void)changeKml:(id)sender;
 - (void)run;
@@ -55,10 +56,6 @@
 - (CalcView *)calcView;
 - (void)setCalcView:(CalcView *)aView;
 - (CalcDebugger *)debugModel;
-- (void)playToneWithFrequency:(DWORD)freq duration:(DWORD)duration;
-#if TARGET_OS_IPHONE
-- (void)interruptToneWithState:(UInt32)aInterruptState;
-#endif
 
 - (KmlLine *)If:(KmlLine *)pLine condition:(BOOL)bCondition;
 - (KmlLine *)RunLine:(KmlLine *)pLine;
