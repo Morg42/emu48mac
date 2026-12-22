@@ -329,6 +329,7 @@ extern LRESULT OnStackPaste(VOID);
 
 // RPL.c
 extern BOOL    RPL_GetSystemFlag(INT nFlag);
+extern VOID    RPL_SetSystemFlag(INT nFlag, BOOL bSet);
 extern DWORD   RPL_SkipOb(DWORD d);
 extern DWORD   RPL_ObjectSize(BYTE *o,DWORD s);
 extern DWORD   RPL_CreateTemp(DWORD l,BOOL bGarbageCol);

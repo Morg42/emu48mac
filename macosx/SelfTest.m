@@ -821,12 +821,8 @@ static void CheckPasteAndCopy(NSString *pasted, DWORD type, NSString *copied)
 static void SetFractionMark(BOOL comma)
 {
     RunInEventLoop(^{
-        const DWORD address = 0x80843 + (51 - 1) / 4;
-        BYTE flags;
         SwitchToState(SM_SLEEP);
-        Npeek(&flags, address, 1);
-        flags = comma ? flags | 4 : flags & ~4;
-        Nwrite(&flags, address, 1);
+        RPL_SetSystemFlag(51, comma);
         SwitchToState(SM_RUN);
     });
 }
@@ -877,6 +873,19 @@ static void CheckObjects(void)
     CheckType(Drop([transfer dataUsingEncoding: NSUTF8StringEncoding]), DOPROGRAM, @"drop a text file");
     CheckType(Drop([@"\u00AB \u221A \u00BB" dataUsingEncoding: NSUTF8StringEncoding]), DOPROGRAM, @"drop a UTF-8 text file");
     CheckType(Drop([NSData dataWithBytes:"\xAB \x83 \xBB" length:5]), DOPROGRAM, @"drop a text file of the calculator");
+
+    // EVAL has another meaning in user mode here.
+    Paste(@"\u00AB \u00AB 99 \u00BB 33.1 ASN -62 SF \u00BB");
+    Tap(eval);
+    CheckType(Paste(@"\u00AB 1 2 + \u00BB"), DOPROGRAM, @"paste a program in user mode");
+    Tap(eval);
+    Check(WaitForStack(99, NAN), @"user mode stays on", StackDescription());
+    RunInEventLoop(^{
+        SwitchToState(SM_SLEEP);
+        RPL_SetSystemFlag(62, FALSE);
+        SwitchToState(SM_RUN);
+    });
+    Paste(@"\u00AB 1 2 + \u00BB");
 
     __block NSData *object = nil;
     RunInEventLoop(^{ object = [[[[[CalcStack alloc] initWithError: NULL] autorelease] objectRepresentation] copy]; });

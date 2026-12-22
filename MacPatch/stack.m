@@ -966,6 +966,7 @@ cancel:
     NSMutableData *text = [[HpTextFromString(stringRepresentation) mutableCopy] autorelease];
     NSData *objectText = HpObjectTextFromString(stringRepresentation);
     BOOL bConvert = NO;						// text becomes an object
+    BOOL bUserMode = NO;
     LPCTSTR lpstrClipdata;
     LPBYTE  lpbyData;
     [text increaseLengthBy: 1];				// terminating zero
@@ -1062,10 +1063,13 @@ cancel:
                 break;
             }
 
-            // the calculator converts the text itself, if its EVAL key has the usual meaning
-            bConvert = objectText && (cCurrentRomType == 'S' || cCurrentRomType == 'G') && !RPL_GetSystemFlag(fnUserMode);
+            // the calculator converts the text itself when its EVAL key is pressed
+            bConvert = objectText && (cCurrentRomType == 'S' || cCurrentRomType == 'G');
             if (bConvert)
             {
+                bUserMode = RPL_GetSystemFlag(fnUserMode);
+                if (bUserMode)				// EVAL may have another meaning
+                    RPL_SetSystemFlag(fnUserMode,FALSE);
                 [text setData: objectText];
                 [text increaseLengthBy: 1];
                 lpstrClipdata = [text bytes];
@@ -1133,6 +1137,15 @@ cancel:
 	{
 		KeyboardEvent(TRUE,6,8);
 		KeyboardEvent(FALSE,6,8);
+		while (Chipset.Shutdn == FALSE) Sleep(0);
+	}
+	if (bUserMode && !WaitForSleepState())
+	{
+		RPL_SetSystemFlag(fnUserMode,TRUE);
+		SwitchToState(SM_RUN);
+		while (nState!=nNextState) Sleep(0);
+		KeyboardEvent(TRUE,0,0x8000);		// show the user mode again
+		KeyboardEvent(FALSE,0,0x8000);
 		while (Chipset.Shutdn == FALSE) Sleep(0);
 	}
 

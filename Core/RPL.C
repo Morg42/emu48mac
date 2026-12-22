@@ -4,6 +4,7 @@
  *   This file is part of Emu48
  *
  *   Copyright (C) 1995 Sebastien Carlier
+ *   Modified in 2026, see README.md.
  *
  */
 #include "pch.h"
@@ -140,6 +141,20 @@ BOOL RPL_GetSystemFlag(INT nFlag)
 
 	Npeek(&byFlag,dwAddr,sizeof(byFlag));
 	return (byFlag & byMask) != 0;
+}
+
+VOID RPL_SetSystemFlag(INT nFlag, BOOL bSet)
+{
+	CONST DWORD dwAddr = SYSTEMFLAGS + (nFlag - 1) / 4;
+	CONST BYTE byMask = 1 << ((nFlag - 1) & 0x3);
+	BYTE byFlag;
+
+	_ASSERT(nFlag > 0);						// first flag is 1
+
+	Npeek(&byFlag,dwAddr,sizeof(byFlag));
+	byFlag = bSet ? (byFlag | byMask) : (byFlag & ~byMask);
+	Nwrite(&byFlag,dwAddr,sizeof(byFlag));
+	return;
 }
 
 DWORD RPL_SkipOb(DWORD d)
