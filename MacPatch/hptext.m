@@ -133,7 +133,7 @@ NSData *HpObjectTextFromString(NSString *string)
     const NSRange header = [text rangeOfString:@"^%%HP:[^;]*;" options:NSRegularExpressionSearch];
     if (NSNotFound != header.location)
         text = [[text substringFromIndex: NSMaxRange(header)] stringByTrimmingCharactersInSet: space];
-    if (NSNotFound != header.location || [text hasPrefix: @"\\<<"])
+    if (NSNotFound != header.location || [text containsString: @"\\<<"])
         text = StringFromTransferText(text);
     return IsOneObject(text) ? HpTextFromString(text) : nil;
 }

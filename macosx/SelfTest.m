@@ -864,6 +864,10 @@ static void CheckObjects(void)
     Tap(eval);
     Check(WaitForStack(10, 3), @"run the program in transfer notation", StackDescription());
     CheckType(Paste(@"{ 1 \"a}\" { 2 } }"), DOLIST, @"paste a list");
+    CheckType(Paste(@"{ S\n\\<< 1\n\\>> 31.2 }"), DOLIST, @"paste a list with programs in transfer notation");
+    __block DWORD program = 0;
+    RunInEventLoop(^{ program = Read5(RPL_Pick(1) + 5 + 5 + 2 + 2 + 0); });
+    CheckType(program, DOPROGRAM, @"the program in the list");
     CheckType(Paste(@"[ 1 2 3 ]"), DOARRAY, @"paste an array");
     CheckType(Paste(@"'X^2+1'"), DOALGEBRAIC, @"paste an expression");
     CheckType(Paste(@"4 5 +"), DOSTRING, @"commands stay text");
