@@ -12,8 +12,10 @@
 //  EMU48_SELFTEST_SCENARIO selects what to run:
 //    session  input, live change to every other skin, close with paused debugger
 //    close    close a running calculator
-//    save     input, then quit
-//    resume   expects the stack left by "save", changes it, then quits
+//    typing   a series of numbers; the runner stalls the app meanwhile
+//    save     input, then quit; forgets recent documents first
+//    resume   expects the stack left by "save", changes it, then quits with the
+//             debugger open
 //    restore  expects the stack left by "save"
 //    resumed  expects the stack left by "resume"
 //    blank    quit a new calculator without using it
@@ -27,6 +29,7 @@
 #import "CalcAppController.h"
 #import "CalcBackend.h"
 #import "CalcDebugger.h"
+#import "CalcDocument.h"
 #import "CalcPrefController.h"
 #import "CalcPrefPanelController.h"
 #import "CalcView.h"
@@ -384,6 +387,21 @@ static void RunSession(void)
     CheckClose(@"close with paused debugger");
 }
 
+static void RunTyping(void)
+{
+    int i;
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    for (i = 10; i < 20; ++i)
+    {
+        NSString *digits = [NSString stringWithFormat: @"4711%d", i];
+        TapDigits(digits);
+        Tap(kKeyEnter);
+        Check(WaitForStack([digits doubleValue], NAN), [@"typing " stringByAppendingString: digits], StackDescription());
+    }
+}
+
 static void RunClose(void)
 {
     if (CheckOpened())
@@ -423,6 +441,8 @@ static void RunResume(void)
     Tap(KeyForDigit('5'));
     Tap(kKeyEnter);
     Check(WaitForStack(5, 321654987), @"input after restore", StackDescription());
+    // Leaves window state behind for AppKit to restore at the next start.
+    RunInEventLoop(^{ [(CalcAppController *)[NSApp delegate] showDebugger: nil]; });
     QuitApp();
 }
 
@@ -453,9 +473,19 @@ static void RunBlank(void)
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(launched:) name:NSApplicationDidFinishLaunchingNotification object:nil];
 }
 
++ (NSString *)scenario
+{
+    return [[[NSProcessInfo processInfo] environment] objectForKey: @"EMU48_SELFTEST_SCENARIO"];
+}
+
 + (void)launching:(NSNotification *)notification
 {
     [NSApp setActivationPolicy: NSApplicationActivationPolicyAccessory];
+    if ([[self scenario] isEqualToString: @"save"])
+    {
+        // The first document controller becomes the shared one, so it must be the app's class.
+        [[[CalcDocumentController alloc] init] clearRecentDocuments: nil];
+    }
 }
 
 + (void)launched:(NSNotification *)notification
@@ -483,9 +513,11 @@ static void RunBlank(void)
 {
     @autoreleasepool
     {
-        NSString *scenario = [[[NSProcessInfo processInfo] environment] objectForKey: @"EMU48_SELFTEST_SCENARIO"];
+        NSString *scenario = [self scenario];
         if ([scenario isEqualToString: @"session"])
             RunSession();
+        else if ([scenario isEqualToString: @"typing"])
+            RunTyping();
         else if ([scenario isEqualToString: @"close"])
             RunClose();
         else if ([scenario isEqualToString: @"restore"])

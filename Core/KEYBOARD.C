@@ -9,6 +9,11 @@
 #include "pch.h"
 #include "Emu48.h"
 #include "io.h"								// I/O definitions
+#include "debugger.h"						// debugger states
+
+#define KEY_HOLD_TIME	50					// minimum time a key state is held in ms
+#define KEY_HOLD_SLICE	5					// time slice for checking the emulation in ms
+#define KEY_HOLD_LIMIT	1000				// maximum wait for a stalled emulation in ms
 
 static WORD Keyboard_GetIR(VOID)
 {
@@ -98,6 +103,34 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
 	return;
 }
 
+// TRUE when the emulated CPU cannot react to the actual key state: it is
+// stopped by the debugger, or it sleeps and no pressed key wakes it up.
+static BOOL IsKeyStateIgnored(VOID)
+{
+	return nDbgState > DBG_RUN || (Chipset.Shutdn && Chipset.in == 0);
+}
+
+// Holds the actual key state until the calculator had KEY_HOLD_TIME to see it.
+// Only time slices in which the emulated CPU really ran count: the host may
+// stall it, and it makes up for lost time in one short burst afterwards.
+static VOID HoldKeyState(VOID)
+{
+	// half of the cpu cycles of one slice, T2CYCLES belong to 1/16384 s
+	CONST QWORD qwMinCycles = (QWORD) T2CYCLES * 16384 * KEY_HOLD_SLICE / 1000 / 2;
+	UINT uHeld = 0;
+	UINT uWaited;
+
+	for (uWaited = 0; uHeld < KEY_HOLD_TIME && uWaited < KEY_HOLD_LIMIT; uWaited += KEY_HOLD_SLICE)
+	{
+		CONST QWORD qwStart = Chipset.cycles;
+
+		Sleep(KEY_HOLD_SLICE);
+		if (IsKeyStateIgnored() || Chipset.cycles - qwStart >= qwMinCycles)
+			uHeld += KEY_HOLD_SLICE;
+	}
+	return;
+}
+
 VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 {
 	if (nState != SM_RUN)					// not in running state
@@ -121,6 +154,6 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 	}
 	AdjKeySpeed();							// adjust key repeat speed
 	ScanKeyboard(FALSE,FALSE);				// update Chipset.in register by 1ms keyboard poll
-	Sleep(50);								// hold key state for a definite time
+	HoldKeyState();							// hold key state for a definite time
 	return;
 }

@@ -9,10 +9,13 @@ invisible and it does not appear in the Dock.
 
 import argparse
 import os
+import random
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,7 +29,8 @@ LSREGISTER = Path(
     "/LaunchServices.framework/Support/lsregister"
 )
 RUN_TIMEOUT = 90
-PARALLEL_RUNS = 4
+PARALLEL_RUNS = 5
+STALL_SECONDS = 0.08
 
 
 @dataclass
@@ -35,6 +39,7 @@ class Launch:
 
     scenario: str
     document: str | None = None
+    stalls: bool = False
 
 
 @dataclass
@@ -90,13 +95,22 @@ def cases() -> list[Case]:
     return [
         *(Case(skin.name, [Launch("session", bundled + skin.name)]) for skin in skins),
         Case("close", [Launch("close", first)]),
+        Case("typing while the app stalls", [Launch("typing", first, stalls=True)]),
+        # One case, because macOS keeps one list of recent documents per app.
         Case("save and restore", [
             Launch("save"), Launch("resume"), Launch("resumed"),
-        ]),
-        Case("new calculator keeps the saved one", [
-            Launch("save", first), Launch("blank", first), Launch("restore", state),
+            Launch("blank", first), Launch("resumed", state),
         ]),
     ]
+
+
+def stall(process: subprocess.Popen[str]) -> None:
+    """Suspend the app for longer than a key press, again and again until it ends."""
+    while process.poll() is None:
+        time.sleep(random.uniform(0.05, 0.3))
+        process.send_signal(signal.SIGSTOP)
+        time.sleep(STALL_SECONDS)
+        process.send_signal(signal.SIGCONT)
 
 
 def run_launch(launch: Launch, home: Path) -> list[str]:
@@ -106,6 +120,8 @@ def run_launch(launch: Launch, home: Path) -> list[str]:
         command.append(launch.document.format(app=APP, home=home))
     env = dict(os.environ, CFFIXED_USER_HOME=str(home), EMU48_SELFTEST_SCENARIO=launch.scenario)
     process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    if launch.stalls:
+        threading.Thread(target=stall, args=(process,), daemon=True).start()
     try:
         output, _ = process.communicate(timeout=RUN_TIMEOUT)
         timed_out = False
