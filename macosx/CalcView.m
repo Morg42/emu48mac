@@ -594,7 +594,7 @@ NSDictionary *vkmap = NULL;
 - (void)copy:(id)sender
 {
     NSError *err = nil;
-    CalcStack *stack = [[CalcStack alloc] initWithError: &err];
+    CalcStack *stack = [[[CalcStack alloc] initWithError: &err] autorelease];
     if (stack)
         [stack copyToPasteboard: [NSPasteboard generalPasteboard]];
     else

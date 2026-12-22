@@ -85,6 +85,15 @@ JEMAC skin.
 
 # Changelog
 
+## 1.47.4 (not released yet)
+
+* Fix copying numbers from the stack: exponents were missing, and numbers with 12
+  digits from 1E12 to 1E14 were copied 10 to 1000 times too small.
+* Take over from Emu48 1.68:
+  * Copy and paste complex numbers.
+  * Paste numbers with spaces around them, with a decimal comma or with thousands
+    separators as numbers instead of text.
+
 ## 1.47.3 (2026-12-22)
 
 * Fix the app quitting when a calculator program contains an invalid instruction.

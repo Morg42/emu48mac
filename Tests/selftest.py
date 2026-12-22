@@ -123,6 +123,7 @@ def cases() -> list[Case]:
         Case("key held while saving", [Launch("held", first, settings=often), Launch("released", state)]),
         Case("CPU instructions", [Launch("cpu", first)]),
         Case("ON key", [Launch("onkey", first), Launch("onkey", first, stalls=True)]),
+        Case("copy and paste", [Launch("clipboard", first)]),
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
         Case("skins without a ROM", [
             Launch("badskin", "{home}/skins/shared.kml"), Launch("typing", "{home}/skins/own.kml"),

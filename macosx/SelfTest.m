@@ -32,6 +32,7 @@
 //    cpu       run single instructions on the emulated CPU
 //    onkey     switch the calculator off and on; the runner stalls the app
 //              meanwhile
+//    clipboard  paste and copy numbers through a private clipboard
 //    badskin   change to "missing.kml" next to the open skin, which must fail
 //    norom     expects an alert that names the missing ROM and where to put it
 //    firststart  like "norom", but with the default skin; then adds the ROM,
@@ -55,9 +56,13 @@
 #import "CalcPrefPanelController.h"
 #import "CalcView.h"
 #import "files.h"
+#import "stack.h"
 #import <objc/runtime.h>
 
-#define DOREAL              0x02933     // RPL prolog of a real number
+// RPL prologs
+#define DOREAL              0x02933
+#define DOCOMPLEX           0x02977
+#define DOSTRING            0x02A2C
 #define TAP_HOLD            0.015       // shorter than a human click
 #define TAP_GAP             0.060
 #define TIMEOUT             8.0
@@ -600,6 +605,79 @@ static void RunCpu(void)
     CheckInput(@"after running instructions:");
 }
 
+#pragma mark - Clipboard
+
+// Pastes text and returns the prolog of the new object on level 1.
+static DWORD Paste(NSString *text)
+{
+    __block DWORD prolog = 0;
+    RunInEventLoop(^{
+        NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName];
+        [pasteboard declareTypes:@[NSPasteboardTypeString] owner:nil];
+        [pasteboard setString:text forType:NSPasteboardTypeString];
+        [[[[CalcStack alloc] init] autorelease] pasteFromPasteboard: pasteboard];
+        [pasteboard releaseGlobally];
+        prolog = RPL_Depth() > 0 ? Read5(RPL_Pick(1)) : 0;
+    });
+    return prolog;
+}
+
+// Text that copying level 1 puts on the clipboard.
+static NSString *Copy(void)
+{
+    __block NSString *text = nil;
+    RunInEventLoop(^{
+        NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName];
+        CalcStack *stack = [[[CalcStack alloc] initWithError: NULL] autorelease];
+        [stack copyToPasteboard: pasteboard];
+        text = [[pasteboard stringForType: NSPasteboardTypeString] copy];
+        [pasteboard releaseGlobally];
+    });
+    return [text autorelease];
+}
+
+static void CheckPasteAndCopy(NSString *pasted, DWORD type, NSString *copied)
+{
+    DWORD prolog = Paste(pasted);
+    NSString *text = Copy();
+    Check(prolog == type && [text isEqualToString: copied], [NSString stringWithFormat: @"paste \"%@\"", pasted],
+          [NSString stringWithFormat: @"object %05X instead of %05X, copied as \"%@\" instead of \"%@\"", prolog, type, text, copied]);
+}
+
+// System flag -51 selects the comma as fraction mark.
+static void SetFractionMark(BOOL comma)
+{
+    RunInEventLoop(^{
+        const DWORD address = 0x80843 + (51 - 1) / 4;
+        BYTE flags;
+        SwitchToState(SM_SLEEP);
+        Npeek(&flags, address, 1);
+        flags = comma ? flags | 4 : flags & ~4;
+        Nwrite(&flags, address, 1);
+        SwitchToState(SM_RUN);
+    });
+}
+
+static void RunClipboard(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    NSArray *numbers = @[
+        @[@"48", @"48"], @[@"-3.14159265359", @"-3.14159265359"], @[@"0", @"0"], @[@"0.00012", @"0.00012"],
+        @[@"123456789012", @"123456789012"], @[@"1.23456789012E12", @"1.23456789012E12"], @[@"1.23456789012E14", @"1.23456789012E14"],
+        @[@"1E50", @"1.E50"], @[@"-2.5E-30", @"-2.5E-30"], @[@"9.99999999999E499", @"9.99999999999E499"],
+        @[@" 42\n", @"42"], @[@"3,5", @"3.5"], @[@"1,234.5", @"1234.5"], @[@"1.234,5", @"1234.5"], @[@"1.234.567,5", @"1234567.5"]];
+    for (NSArray *number in numbers)
+        CheckPasteAndCopy(number[0], DOREAL, number[1]);
+    CheckPasteAndCopy(@"(1.5,-2E20)", DOCOMPLEX, @"(1.5,-2.E20)");
+    CheckPasteAndCopy(@"1.2.3", DOSTRING, @"1.2.3");
+    CheckPasteAndCopy(@"HP 48GX", DOSTRING, @"HP 48GX");
+    SetFractionMark(YES);
+    CheckPasteAndCopy(@"3.5", DOREAL, @"3,5");
+    CheckPasteAndCopy(@"(1,5;-2)", DOCOMPLEX, @"(1,5;-2)");
+}
+
 static BOOL WaitForDisplay(BOOL on)
 {
     return WaitUntil(^BOOL{ return on == (0 != (Chipset.IORam[BITOFFSET] & DON)); });
@@ -1015,6 +1093,8 @@ static void RunBlank(void)
             RunCpu();
         else if ([scenario isEqualToString: @"onkey"])
             RunOnKey();
+        else if ([scenario isEqualToString: @"clipboard"])
+            RunClipboard();
         else if ([scenario isEqualToString: @"badskin"])
             RunBadSkin();
         else if ([scenario isEqualToString: @"norom"])

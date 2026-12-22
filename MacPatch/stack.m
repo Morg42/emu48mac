@@ -3,6 +3,7 @@
 //  emu48
 //
 //  Adapted from stack.c by Da-Woon Jung on 2009-07-16.
+//  Modified in 2026, see README.md.
 //
 
 #import "pch.h"
@@ -15,6 +16,7 @@
 
 #define DOINT		0x02614		// Precision Integer (HP49G)
 #define DOREAL		0x02933		// Real
+#define DOCMP		0x02977		// Complex
 #define DOCSTR		0x02A2C		// String
 
 NSString *Emu48ObjectPBoardType = @"com.dw.emu48-stack";
@@ -24,6 +26,113 @@ NSString *Emu48ObjectPBoardType = @"com.dw.emu48-stack";
 //#    Low level subroutines
 //#
 //################
+
+//
+// check if cGroup character is thousands separator
+//
+static BOOL CheckThousandGroup(LPCTSTR cp,TCHAR cGroup)
+{
+	UINT uLastPos;
+	UINT i;
+
+	// get decimal point
+	CONST TCHAR cDecimalPoint = cGroup ^ (_T('.') ^ _T(','));
+
+	BOOL bFound = FALSE;					// 1st separator not found
+	BOOL bPosOK = TRUE;
+
+	for (i = 0; bPosOK && cp[i] != cDecimalPoint && cp[i] != 0; ++i)
+	{
+		if (cp[i] == cGroup)				// found separator
+		{
+			if (bFound)
+			{
+				// verify separator position
+				bPosOK = (uLastPos + 4 == i);
+			}
+
+			uLastPos = i;					// last position of separator
+			bFound = TRUE;					// separator found
+		}
+	}
+
+	// check last grouping
+	return bPosOK && bFound && (uLastPos + 4 == i);
+}
+
+//
+// get decimal point from clipboard
+//
+static TCHAR GetClpbrdDecimalPoint(LPCTSTR cp)
+{
+	TCHAR cDec = 0;							// default for invalid decimal point detection
+
+	TCHAR cLast = 0;						// last decimal point
+	UINT uPoint = 0;						// no. of points
+	UINT uComma = 0;						// no. of commas
+
+	LPCTSTR p;
+	for (p = cp; *p; ++p)					// count '.' and ',' characters
+	{
+		if (*p == _T('.'))
+		{
+			cLast = *p;						// last occurance
+			++uPoint;
+		}
+		if (*p == _T(','))
+		{
+			cLast = *p;						// last occurance
+			++uComma;
+		}
+	}
+
+	if (uComma == 0 && uPoint == 0)			// none of both
+	{
+		cDec = _T('.');
+	}
+	else if (uComma == 1 && uPoint == 0)	// one single ','
+	{
+		cDec = _T(',');
+	}
+	else if (uComma == 0 && uPoint == 1)	// one single '.'
+	{
+		cDec = _T('.');
+	}
+	else if (uComma == 1 && uPoint == 1)	// one single ',' and '.'
+	{
+		// change from ',' to '.' or vice versa
+		const TCHAR cFirst = cLast ^ (_T('.') ^ _T(','));
+
+		if (CheckThousandGroup(cp,cFirst))	// check if 1st character is grouped
+		{
+			cDec = cLast;
+		}
+	}
+	// multiple grouped ',' and single or none '.'
+	else if (uComma > 1 && uPoint <= 1 && CheckThousandGroup(cp,_T(',')))
+	{
+		cDec = _T('.');
+	}
+	// multiple grouped '.' and single or none ','
+	else if (uComma <= 1 && uPoint > 1 && CheckThousandGroup(cp,_T('.')))
+	{
+		cDec = _T(',');
+	}
+	return cDec;
+}
+
+// Copy of the string without white space around it; the caller frees it.
+static LPTSTR Trim(LPCTSTR cp)
+{
+	LPCTSTR pcWs = _T(" \t\n\r");			// valid whitespace characters
+	size_t nLength;
+
+	cp += strspn(cp,pcWs);
+	nLength = strlen(cp);
+	while (nLength > 0 && strchr(pcWs,cp[nLength-1]) != NULL)
+		--nLength;
+	return strndup(cp,nLength);
+}
 
 static INT RPL_GetZInt(BYTE CONST *pbyNum,INT nIntLen,LPTSTR cp,INT nSize)
 {
@@ -113,20 +222,21 @@ static INT RPL_GetBcd(BYTE CONST *pbyNum,INT nMantLen,INT nExpLen,CONST TCHAR cD
 	LONG v,lExp;
 	BOOL bPflag,bExpflag;
 	INT  i;
-    
+
 	lExp = 0;
 	for (v = 1; nExpLen--; v *= 10)			// fetch exponent
 	{
 		lExp += (LONG) *pbyNum++ * v;		// calc. exponent
 	}
-    
+
 	if (lExp > v / 2) lExp -= v;			// negative exponent
-    
+
 	lExp -= nMantLen - 1;					// set decimal point to end of mantissa
-    
+
 	i = 0;									// first character
 	bPflag = FALSE;							// show no decimal point
-    
+	bExpflag = FALSE;						// show no exponent
+
 	// scan mantissa
 	for (v = (LONG) nMantLen - 1; v >= 0 || bPflag; v--)
 	{
@@ -134,7 +244,7 @@ static INT RPL_GetBcd(BYTE CONST *pbyNum,INT nMantLen,INT nExpLen,CONST TCHAR cD
 			byNib = *pbyNum++;
 		else
 			byNib = 0;						// zero for negativ exponent
-        
+
 		if (!i)								// still delete zeros at end
 		{
 			if (byNib == 0 && lExp && v > 0) // delete zeros
@@ -142,12 +252,12 @@ static INT RPL_GetBcd(BYTE CONST *pbyNum,INT nMantLen,INT nExpLen,CONST TCHAR cD
 				lExp++;						// adjust exponent
 				continue;
 			}
-            
+
 			// TRUE at x.E
-			bExpflag = v + lExp > 14 || v + lExp < -nMantLen;
+			bExpflag = v + lExp >= nMantLen || lExp < -nMantLen;
 			bPflag = !bExpflag && v < -lExp; // decimal point flag at neg. exponent
 		}
-        
+
 		// set decimal point
 		if ((bExpflag && v == 0) || (!lExp && i))
 		{
@@ -160,159 +270,268 @@ static INT RPL_GetBcd(BYTE CONST *pbyNum,INT nMantLen,INT nExpLen,CONST TCHAR cD
 			}
 			bPflag = FALSE;					// finished with negativ exponents
 		}
-        
+
 		if (v >= 0 || bPflag)
 		{
 			if (i >= nSize) return 0;		// dest buffer overflow
 			cp[i++] = (TCHAR) byNib + _T('0'); // write character
 		}
-        
+
 		lExp++;								// next position
 	}
-    
+
 	if (*pbyNum == 9)						// negative number
 	{
 		if (i >= nSize) return 0;			// dest buffer overflow
 		cp[i++] = _T('-');					// write sign
 	}
-    
+
 	if (i >= nSize) return 0;				// dest buffer overflow
 	cp[i] = 0;								// set EOS
-    
+
 	for (v = 0; v < (i / 2); v++)			// reverse string
 	{
 		TCHAR cNib = cp[v];					// swap chars
 		cp[v] = cp[i-v-1];
 		cp[i-v-1] = cNib;
 	}
-    
+
 	// write number with exponent
 	if (bExpflag)
 	{
 		if (i + 5 >= nSize) return 0;		// dest buffer overflow
-        i += wsprintf(&cp[i],_T("E%l"),lExp-1);
+		i += wsprintf(&cp[i],_T("E%d"),(INT) lExp-1);
 	}
 	return i;
 }
 
-static INT RPL_SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,LPBYTE pbyNum,INT nSize)
+static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,LPBYTE pbyNum,INT nSize)
 {
-	TCHAR cVc[] = _T(".0123456789eE+-");
-    
+	TCHAR cVc[] = _T(",.0123456789eE+-");
+
 	BYTE byNum[80];
 	INT  i,nIp,nDp,nMaxExp;
 	LONG lExp;
-    
-	cVc[0] = cDec;							// replace decimal char
-    
+
+	// get thousand separator
+	const TCHAR cThousand = cDec ^ (_T('.') ^ _T(','));
+
 	if (   nMantLen + nExpLen >= nSize		// destination buffer too small
 		|| !*cp								// empty string
-		|| _tcsspn(cp,cVc) != (SIZE_T) lstrlen(cp) // real contain only these numbers
-		|| lstrlen(cp) >= ARRAYSIZEOF(byNum)) // ignore too long reals
+		|| _tcsspn(cp,cVc) != (SIZE_T) lstrlen(cp) // real doesn't contain only these numbers
+		|| (SIZE_T) lstrlen(cp) >= ARRAYSIZEOF(byNum)) // ignore too long reals
 		return 0;
-    
+
 	byNum[0] = (*cp != _T('-')) ? 0 : 9;	// set sign nibble
-	if (*cp == _T('-') || *cp == _T('+'))	// skip sign character
+	if (*cp == _T('-') || *cp == _T('+'))	// skip sign nibble
 		cp++;
-    
+
 	// only '.', '0' .. '9' are valid here
 	if (!((*cp == cDec) || (*cp >= _T('0')) || (*cp <= _T('9'))))
 		return 0;
-    
+
 	nIp = 0;								// length of integer part
 	if (*cp != cDec)						// no decimal point
 	{
 		// count integer part
-	    while (*cp >= _T('0') && *cp <= _T('9'))
-			byNum[++nIp] = *cp++ - _T('0');
+		for (; (*cp >= _T('0') && *cp <= _T('9')) || *cp == cThousand; ++cp)
+		{
+			if (*cp != cThousand)			// not thousand separator
+			{
+				byNum[++nIp] = *cp - _T('0');
+			}
+		}
 		if (!nIp) return 0;
 	}
-    
+
 	// only '.', 'E', 'e' or end are valid here
 	if (!(!*cp || (*cp == cDec) || (*cp == _T('E')) || (*cp == _T('e'))))
 		return 0;
-    
+
 	nDp = 0;								// length of decimal part
 	if (*cp == cDec)						// decimal point
 	{
 		cp++;								// skip '.'
-        
+
 		// count decimal part
 		while (*cp >= _T('0') && *cp <= _T('9'))
 			byNum[nIp + ++nDp] = *cp++ - _T('0');
 	}
-    
+
 	// count number of heading zeros in mantissa
 	for (i = 0; byNum[i+1] == 0 && i + 1 < nIp + nDp; ++i) { }
-    
+
 	if (i > 0)								// have to normalize
 	{
 		INT j;
-        
+
 		nIp -= i;							// for later ajust of exponent
 		for (j = 1; j <= nIp + nDp; ++j)	// normalize mantissa
 			byNum[j] = byNum[j + i];
 	}
-    
-	if(byNum[1] == 0)						// number is 0
+
+	if (byNum[1] == 0)						// number is 0
 	{
 		ZeroMemory(pbyNum,nMantLen + nExpLen + 1);
 		return nMantLen + nExpLen + 1;
 	}
-    
+
 	for (i = nIp + nDp; i < nMantLen;)		// fill rest of mantissa with 0
 		byNum[++i] = 0;
-    
+
 	// must be 'E', 'e' or end
 	if (!(!*cp || (*cp == _T('E')) || (*cp == _T('e'))))
 		return 0;
-    
+
 	lExp = 0;
 	if (*cp == _T('E') || *cp == _T('e'))
 	{
 		cp++;								// skip 'E'
-        
+
 		i = FALSE;							// positive exponent
 		if (*cp == _T('-') || *cp == _T('+'))
 		{
 			i = (*cp++ == _T('-'));			// adjust exponent sign
 		}
-        
+
 		// exponent symbol must be followed by number
 		if (*cp < _T('0') || *cp > _T('9')) return 0;
-        
+
 		while (*cp >= _T('0') && *cp <= _T('9'))
 			lExp = lExp * 10 + *cp++ - _T('0');
-        
-		if(i) lExp = -lExp;
+
+		if (i) lExp = -lExp;
 	}
-    
+
 	if (*cp != 0) return 0;
-    
+
 	// adjust exponent value with exponent from normalized mantissa
 	lExp += nIp - 1;
-    
+
 	// calculate max. posive exponent
 	for (nMaxExp = 5, i = 1; i < nExpLen; ++i)
 		nMaxExp *= 10;
-    
+
 	// check range of exponent
 	if ((lExp < 0 && -lExp >= nMaxExp) || (lExp >= nMaxExp))
 		return 0;
-    
+
 	if (lExp < 0) lExp += 2 * nMaxExp;		// adjust negative offset
-    
+
 	for (i = nExpLen; i > 0; --i)			// convert number into digits
 	{
 		byNum[nMantLen + i] = (BYTE) (lExp % 10);
 		lExp /= 10;
 	}
-    
+
 	// copy to target in reversed order
 	for (i = nMantLen + nExpLen; i >= 0; --i)
 		*pbyNum++ = byNum[i];
-    
+
 	return nMantLen + nExpLen + 1;
+}
+
+static INT RPL_SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,LPBYTE pbyNum,INT nSize)
+{
+	LPTSTR pszData;
+
+	INT s = 0;
+
+	if ((pszData = Trim(cp)) != NULL)		// create a trimmed working copy of the string
+	{
+		s = SetBcd(pszData,nMantLen,nExpLen,cDec,pbyNum,nSize);
+		free(pszData);
+	}
+	return s;
+}
+
+static INT RPL_GetComplex(BYTE CONST *pbyNum,INT nMantLen,INT nExpLen,CONST TCHAR cDec,LPTSTR cp,INT nSize)
+{
+	INT   nLen,nPos;
+	TCHAR cSep;
+
+	cSep = (cDec == _T('.'))				// current separator
+		 ? _T(',')							// decimal point '.' -> ',' separator
+		 : _T(';');							// decimal comma ',' -> ';' separator
+
+	nPos = 0;								// write buffer position
+
+	if (nSize < 5) return 0;				// target buffer to small
+	nSize -= 4;								// reserved room for (,)\0
+
+	cp[nPos++] = _T('(');					// start of complex number
+
+	// real part
+	nLen = RPL_GetBcd(pbyNum,nMantLen,nExpLen,cDec,&cp[1],nSize);
+	if (nLen == 0) return 0;				// target buffer to small
+
+	_ASSERT(nLen <= nSize);
+
+	nPos += nLen;							// actual buffer postion
+	nSize -= nLen;							// remainder target buffer size
+
+	cp[nPos++] = cSep;						// write of complex number seperator
+
+	// imaginary part
+	nLen = RPL_GetBcd(&pbyNum[16],nMantLen,nExpLen,cDec,&cp[nPos],nSize);
+	if (nLen == 0) return 0;				// target buffer to small
+
+	nPos += nLen;							// actual buffer postion
+
+	cp[nPos++] = _T(')');					// end of complex number
+	cp[nPos] = 0;							// EOS
+
+	_ASSERT(lstrlen(cp) == nPos);
+
+	return nPos;
+}
+
+static INT RPL_SetComplex(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,LPBYTE pbyNum,INT nSize)
+{
+	LPTSTR pcSep,pszData;
+	INT    nLen;
+	TCHAR  cSep;
+
+	nLen = 0;								// read data length
+
+	cSep = (cDec == _T('.'))				// current separator
+		 ? _T(',')							// decimal point '.' -> ',' separator
+		 : _T(';');							// decimal comma ',' -> ';' separator
+
+	if ((pszData = Trim(cp)) != NULL)		// create a trimmed working copy of the string
+	{
+		INT nStrLength = lstrlen(pszData);	// string length
+
+		// complex number with brackets around
+		if (   nStrLength > 0
+			&& pszData[0]              == _T('(')
+			&& pszData[nStrLength - 1] == _T(')'))
+		{
+			pszData[--nStrLength] = 0;		// replace ')' with EOS
+
+			// search for number separator
+			if ((pcSep = strchr(pszData+1,cSep)) != NULL)
+			{
+				INT nLen1st;
+
+				*pcSep = 0;					// set EOS for 1st substring
+
+				// decode 1st substring
+				nLen1st = RPL_SetBcd(pszData+1,nMantLen,nExpLen,cDec,&pbyNum[0],nSize);
+				if (nLen1st > 0)
+				{
+					// decode 2nd substring
+					nLen = RPL_SetBcd(pcSep+1,nMantLen,nExpLen,cDec,&pbyNum[nMantLen+nExpLen+1],nSize-nLen1st);
+					if (nLen > 0)
+					{
+						nLen += nLen1st;	// complete Bcd length
+					}
+				}
+			}
+		}
+		free(pszData);
+	}
+	return nLen;
 }
 
 //################
@@ -355,6 +574,15 @@ static INT DoReal(DWORD dwAddr,LPTSTR cp,INT nSize)
 	// get real object content and decode it
 	Npeek(byNumber,dwAddr,ARRAYSIZEOF(byNumber));
 	return RPL_GetBcd(byNumber,12,3,GetRadix(),cp,nSize);
+}
+
+static INT DoComplex(DWORD dwAddress,LPTSTR cp,INT nSize)
+{
+	BYTE byNumber[32];
+
+	// get complex object content and decode it
+	Npeek(byNumber,dwAddress,ARRAYSIZEOF(byNumber));
+	return RPL_GetComplex(byNumber,12,3,GetRadix(),cp,nSize);
 }
 
 
@@ -559,6 +787,7 @@ WORD WriteStack(UINT nStkLevel,LPBYTE lpBuf,DWORD dwSize)	// separated from Load
 	{
         case DOINT:  // Precision Integer (HP49G)
         case DOREAL: // real object
+        case DOCMP:  // complex object
             dwAddr += 5;						// object content
             
             switch (dwObject)
@@ -570,6 +799,10 @@ WORD WriteStack(UINT nStkLevel,LPBYTE lpBuf,DWORD dwSize)	// separated from Load
                 case DOREAL: // real object
                     // get real object content and decode it
                     dwSize = DoReal(dwAddr,cBuffer,ARRAYSIZEOF(cBuffer));
+                    break;
+                case DOCMP: // complex object
+                    // get complex object content and decode it
+                    dwSize = DoComplex(dwAddr,cBuffer,ARRAYSIZEOF(cBuffer));
                     break;
             }
 
@@ -773,8 +1006,9 @@ cancel:
             }
 
             // try to convert string to real format
-            s = RPL_SetBcd(lpstrClipdata,12,3,GetRadix(),byNumber,sizeof(byNumber));
-            
+            TCHAR cDec = GetClpbrdDecimalPoint(lpstrClipdata);
+            s = cDec ? RPL_SetBcd(lpstrClipdata,12,3,cDec,byNumber,sizeof(byNumber)) : 0;
+
             if (s > 0)				// is a real number
             {
                 // get TEMPOB memory for real object
@@ -784,6 +1018,25 @@ cancel:
                     Write5(dwAddr,DOREAL); // prolog
                     Nwrite(byNumber,dwAddr+5,s); // data
                     
+                    // push object to stack
+                    RPL_Push(1,dwAddr);
+                }
+                break;
+            }
+
+            // try to convert string to complex format, ';' separates decimal commas
+            cDec = strchr(lpstrClipdata,_T(';')) ? _T(',') : _T('.');
+            s = RPL_SetComplex(lpstrClipdata,12,3,cDec,byNumber,sizeof(byNumber));
+
+            if (s > 0)				// is a complex number
+            {
+                // get TEMPOB memory for complex object
+                dwAddr = RPL_CreateTemp(32+5,TRUE);
+                if ((bSuccess = (dwAddr > 0)))
+                {
+                    Write5(dwAddr,DOCMP); // prolog
+                    Nwrite(byNumber,dwAddr+5,s); // data
+
                     // push object to stack
                     RPL_Push(1,dwAddr);
                 }
