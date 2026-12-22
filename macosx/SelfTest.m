@@ -29,6 +29,8 @@
 //    unsaved   expects no periodic saving
 //    held      input, then end during a periodic save with a key held down
 //    released  expects the stack and the pending digit left by "held"
+//    badskin   change to "missing.kml" next to the open skin, which must fail
+//    norom     expects an alert that names the missing ROM and where to put it
 //
 
 #ifdef EMU48_SELFTEST
@@ -78,6 +80,7 @@ static unsigned short MacKeyCodeForDigit(unichar digit)
 #pragma mark - Reporting
 
 static int gFailures = 0;
+static NSString * volatile gExpectedAlert;     // only set by "norom"
 
 static BOOL Check(BOOL ok, NSString *name, NSString *detail)
 {
@@ -644,6 +647,36 @@ static void RunUnsaved(void)
     Check(nil == SavedDate() && 0 == CountSavedCalculators(), @"no periodic save", @"a file was written");
 }
 
+static void RunBadSkin(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    CheckInput(@"before a failed skin change:");
+    BOOL returned = RunInEventLoop(^{
+        CalcDocument *document = [[[NSDocumentController sharedDocumentController] documents] firstObject];
+        NSString *folder = [[[document fileURL] path] stringByDeletingLastPathComponent];
+        NSMenuItem *item = [[[NSMenuItem alloc] init] autorelease];
+        [item setRepresentedObject: [folder stringByAppendingPathComponent: @"missing.kml"]];
+        [Backend() changeKml: item];
+    });
+    Check(returned, @"failed skin change", @"main thread hangs");
+    Check(WaitForStack(321654987, [kDigits doubleValue]), @"failed skin change keeps stack", StackDescription());
+    Tap(KeyForDigit('5'));
+    Tap(kKeyEnter);
+    Check(WaitForStack(5, 321654987), @"input after a failed skin change", StackDescription());
+}
+
+static void RunNoRom(void)
+{
+    NSString *folder = [CalcPrefController userCalculatorsPath];
+    BOOL shown = WaitUntil(^BOOL{ return nil != gExpectedAlert; });
+    if (!Check(shown, @"alert about the missing ROM", @"none was shown"))
+        return;
+    Check([gExpectedAlert containsString: @".48G"] && [gExpectedAlert containsString: folder], @"alert names the ROM and its folder", gExpectedAlert);
+    Check(![Backend() isRunning], @"no calculator without a ROM", @"one is running");
+}
+
 static void RunBlank(void)
 {
     if (!CheckOpened())
@@ -670,12 +703,17 @@ static void RunBlank(void)
     return [[[NSProcessInfo processInfo] environment] objectForKey: @"EMU48_SELFTEST_SCENARIO"];
 }
 
-// Alerts become failed checks: nobody is there to answer them.
-+ (void)reportAlertsAsFailures
+// Unexpected alerts become failed checks: nobody is there to answer them.
++ (void)interceptAlerts
 {
+    BOOL expected = [[self scenario] isEqualToString: @"norom"];
     Method show = class_getInstanceMethod([NSAlert class], @selector(runModal));
     method_setImplementation(show, imp_implementationWithBlock(^NSModalResponse(NSAlert *alert) {
-        Check(NO, @"no alert", [NSString stringWithFormat: @"%@ %@", [alert messageText], [alert informativeText]]);
+        NSString *text = [NSString stringWithFormat: @"%@ %@", [alert messageText], [alert informativeText]];
+        if (expected)
+            gExpectedAlert = [text copy];
+        else
+            Check(NO, @"no alert", text);
         return NSAlertFirstButtonReturn;
     }));
 }
@@ -687,7 +725,7 @@ static void RunBlank(void)
         Method note = class_getInstanceMethod([CalcDocumentController class], @selector(noteNewRecentDocument:));
         method_setImplementation(note, imp_implementationWithBlock(^(NSDocumentController *controller, NSDocument *document) {}));
     }
-    [self reportAlertsAsFailures];
+    [self interceptAlerts];
     [NSApp setActivationPolicy: NSApplicationActivationPolicyAccessory];
 }
 
@@ -745,6 +783,10 @@ static void RunBlank(void)
             RunHeld();
         else if ([scenario isEqualToString: @"released"])
             RunReleased();
+        else if ([scenario isEqualToString: @"badskin"])
+            RunBadSkin();
+        else if ([scenario isEqualToString: @"norom"])
+            RunNoRom();
         else
             Check(NO, @"scenario", @"EMU48_SELFTEST_SCENARIO is not set to a known scenario");
         Finish();

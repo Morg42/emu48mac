@@ -10,6 +10,7 @@
 
 #import "kmlparser.h"
 #import "CalcBackend.h"
+#import "CalcPrefController.h"
 #import "CalcView.h"
 #import "pch.h"
 #import "EMU48.H"
@@ -67,14 +68,23 @@
                     AddToLog(NSLocalizedString(@"Please put only one Rom command in the Global block.",@""));
                     break;
                 }
-                if ([delegate respondsToSelector:@selector(parsedRomPath:)])
                 {
-                    [delegate parsedRomPath: (NSString *)pLine->nParam[0]];
-                }
-                if(!MapRom([(NSString *)pLine->nParam[0] UTF8String]))
-                {
-                    PrintfToLog(@"Cannot open Rom %@", (NSString *)pLine->nParam[0]);
-                    break;
+                    NSString *romFile = [CalcPrefController pathForCalculatorFile: (NSString *)pLine->nParam[0]];
+                    if (nil == romFile)
+                    {
+                        errReason = [NSString stringWithFormat: NSLocalizedString(@"The ROM file “%@” is missing. Put it into the folder “%@” and try again.",@""),
+                                     (NSString *)pLine->nParam[0], [CalcPrefController userCalculatorsPath]];
+                        break;
+                    }
+                    if ([delegate respondsToSelector:@selector(parsedRomPath:)])
+                    {
+                        [delegate parsedRomPath: romFile];
+                    }
+                    if(!MapRom([romFile UTF8String]))
+                    {
+                        PrintfToLog(@"Cannot open Rom %@", romFile);
+                        break;
+                    }
                 }
 
                 romLoadSuccess = (pbyRom != nil);
@@ -88,14 +98,17 @@
                     break;
                 }
 
-                if ([delegate respondsToSelector:@selector(parsedPatchPath:)])
                 {
-                    [delegate parsedPatchPath: (NSString *)pLine->nParam[0]];
+                    NSString *patchFile = [CalcPrefController pathForCalculatorFile: (NSString *)pLine->nParam[0]];
+                    if ([delegate respondsToSelector:@selector(parsedPatchPath:)])
+                    {
+                        [delegate parsedPatchPath: patchFile];
+                    }
+                    if (patchFile && PatchRom([patchFile UTF8String]))
+                        PrintfToLog(@"Patch %@ Loaded", (NSString *)pLine->nParam[0]);
+                    else
+                        PrintfToLog(@"Patch %@ is Wrong or Missing", (NSString *)pLine->nParam[0]);
                 }
-                if (PatchRom([(NSString *)pLine->nParam[0] UTF8String]))
-                    PrintfToLog(@"Patch %@ Loaded", (NSString *)pLine->nParam[0]);
-                else
-                    PrintfToLog(@"Patch %@ is Wrong or Missing", (NSString *)pLine->nParam[0]);
                 break;
             case TOK_BITMAP:
                 if ([delegate respondsToSelector:@selector(mainBitmapDefined)] &&

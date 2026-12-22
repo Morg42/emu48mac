@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build and run emu48's in-app self test (see macosx/SelfTest.m).
 
-Every skin in Calculators/ is tested; there is no list to maintain. The test
+Every skin in Calculators/ is tested; there is no list to maintain. It needs
+the calculator's ROM in that folder, see Calculators/README.md. The test
 build has its own bundle id and each run its own home folder, so the installed
 app, its preferences and saved calculators are not touched. Its windows are
 invisible and it does not appear in the Dock.
@@ -10,12 +11,14 @@ invisible and it does not appear in the Dock.
 import argparse
 import os
 import random
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +32,8 @@ TEST_BUILD = ("PRODUCT_BUNDLE_IDENTIFIER=com.dw.emu48.selftest", "GCC_PREPROCESS
 RUN_TIMEOUT = 90
 PARALLEL_RUNS = 8
 STALL_SECONDS = 0.08
+SKINS = ROOT / "Calculators"
+ROM = SKINS / "ROM.48G"
 
 
 @dataclass
@@ -49,12 +54,13 @@ class Case:
     """Launches that share one home folder and run in sequence.
 
     Only one case may reopen the calculator used last: the app remembers it in
-    its preferences, which all homes share.
+    its preferences, which all homes share. prepare fills the home folder.
     """
 
     name: str
     launches: list[Launch]
     reopens: bool = False
+    prepare: Callable[[Path], None] | None = None
 
 
 @dataclass
@@ -69,12 +75,29 @@ class Result:
         return [line for line in self.lines if line.startswith("FAIL")]
 
 
+def add_own_skins(home: Path) -> None:
+    """Skins without a ROM next to them; they differ only in the ROM they name.
+
+    shared.kml uses the app's ROM, own.kml one in the user's calculator folder,
+    and the ROM of missing.kml does not exist.
+    """
+    folder = home / "skins"
+    folder.mkdir()
+    for name in ("JEMAC.BMP", "KEYBOARD.KMI"):
+        shutil.copy(SKINS / name, folder)
+    script = (SKINS / "JEMAC.KML").read_text("latin-1")
+    for skin, rom in (("shared", ROM.name), ("own", "OWN.48G"), ("missing", "MISSING.48G")):
+        (folder / f"{skin}.kml").write_text(script.replace(ROM.name, rom), "latin-1")
+    calculators = home / "Library/Application Support/Emu48/Calculators"
+    calculators.mkdir(parents=True)
+    shutil.copy(ROM, calculators / "OWN.48G")
+
+
 def cases() -> list[Case]:
     """One full session per skin, plus the skin-independent cases."""
-    folder = ROOT / "Calculators"
-    skins = sorted(p for p in folder.iterdir() if p.suffix.lower() == ".kml")
+    skins = sorted(p for p in SKINS.iterdir() if p.suffix.lower() == ".kml")
     if not skins:
-        sys.exit(f"no skins in {folder}")
+        sys.exit(f"no skins in {SKINS}")
     bundled = "{app}/Contents/Resources/Calculators/"
     first = bundled + skins[0].name
     often = {"AutoSaveInterval": "0.4"}
@@ -86,6 +109,10 @@ def cases() -> list[Case]:
         Case("typing while saving", [Launch("typing", first, stalls=True, settings=often)]),
         Case("key held while saving", [Launch("held", first, settings=often), Launch("released", state)]),
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
+        Case("skins without a ROM", [
+            Launch("badskin", "{home}/skins/shared.kml"), Launch("typing", "{home}/skins/own.kml"),
+            Launch("norom", "{home}/skins/missing.kml"),
+        ], prepare=add_own_skins),
         Case("save and restore", [
             Launch("save"), Launch("resume"), Launch("resumed"),
             Launch("closebutton"), Launch("resumed"),
@@ -143,6 +170,8 @@ def run_case(case: Case) -> Result:
         home = Path(folder)
         (home / "Library/Preferences").mkdir(parents=True)
         (home / "Library/Application Support").mkdir()
+        if case.prepare:
+            case.prepare(home)
         for launch in case.launches:
             lines += run_launch(launch, home, case.reopens)
             if any(line.startswith("FAIL") for line in lines):
@@ -163,6 +192,8 @@ def main() -> int:
     parser.add_argument("--no-build", action="store_true", help="use the existing test build")
     args = parser.parse_args()
 
+    if not ROM.exists():
+        sys.exit(f"{ROM} is missing, see {SKINS / 'README.md'}")
     if not args.no_build:
         build(DERIVED_DATA, *TEST_BUILD)
     with ThreadPoolExecutor(PARALLEL_RUNS) as pool:

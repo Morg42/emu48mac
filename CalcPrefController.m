@@ -327,6 +327,40 @@ USERDEFAULTS_ACCESSOR_INT(WaveBeep)
     SwitchToState(nOldState);
 }
 
+// Folder for the user's own skins and ROMs.
++ (NSString *)userCalculatorsPath
+{
+    NSArray *systemPaths = NSSearchPathForDirectoriesInDomains(
+#if TARGET_OS_IPHONE
+        NSDocumentDirectory,
+#else
+        NSApplicationSupportDirectory,
+#endif
+        NSUserDomainMask, YES);
+    return [[[systemPaths firstObject] stringByAppendingPathComponent: CALC_USER_PATH] stringByAppendingPathComponent: CALC_RES_PATH];
+}
+
+// Finds a file that skins can share, such as a ROM: next to the skin (the
+// current folder), then in the user's calculator folder, then in the app.
+// Returns an absolute path, or nil if there is no such file.
++ (NSString *)pathForCalculatorFile:(NSString *)aName
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSMutableArray *folders = [NSMutableArray arrayWithObject: [fm currentDirectoryPath]];
+    NSString *userPath = [self userCalculatorsPath];
+    if (userPath)
+        [folders addObject: userPath];
+    [folders addObject: [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent: CALC_RES_PATH]];
+    for (NSString *folder in folders)
+    {
+        BOOL isFolder = NO;
+        NSString *path = [aName isAbsolutePath] ? aName : [folder stringByAppendingPathComponent: aName];
+        if ([fm fileExistsAtPath:path isDirectory:&isFolder] && !isFolder)
+            return path;
+    }
+    return nil;
+}
+
 + (NSArray *)calculatorsAtPath:(NSString *)aCalcPath
                 relativeToPath:(NSString *)base
 {
@@ -405,19 +439,11 @@ USERDEFAULTS_ACCESSOR_INT(WaveBeep)
     if (standardCalcs)
         [allCalcs addObjectsFromArray: standardCalcs];
     // First search user's home directory (create calc folder on first run)
-    NSArray *systemPaths = NSSearchPathForDirectoriesInDomains(
-#if TARGET_OS_IPHONE
-        NSDocumentDirectory,
-#else
-        NSApplicationSupportDirectory,
-#endif
-        NSUserDomainMask, YES);
-    NSString *calcPath;
+    NSString *calcPath = [[self class] userCalculatorsPath];
     NSFileManager *fm = [NSFileManager defaultManager];
     BOOL isFolder = NO;
-    if (systemPaths && [systemPaths count] > 0)
+    if (calcPath)
     {
-        calcPath = [[[systemPaths objectAtIndex: 0] stringByAppendingPathComponent: CALC_USER_PATH] stringByAppendingPathComponent: CALC_RES_PATH];
         if (![fm fileExistsAtPath:calcPath isDirectory:&isFolder])
         {
             NSArray *pathComponents = [calcPath pathComponents];
@@ -446,7 +472,7 @@ USERDEFAULTS_ACCESSOR_INT(WaveBeep)
     }
 #if !TARGET_OS_IPHONE
     // Add all calcs found in system directories too
-    systemPaths = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSLocalDomainMask | NSNetworkDomainMask, YES);
+    NSArray *systemPaths = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSLocalDomainMask | NSNetworkDomainMask, YES);
     NSEnumerator *dirEnum = [systemPaths objectEnumerator];
     while ((calcPath = [dirEnum nextObject]))
     {

@@ -30,6 +30,9 @@ enum {
 + (NSDictionary *)cleanDefaults;
 + (void)resetDefaults;
 
++ (NSString *)userCalculatorsPath;
++ (NSString *)pathForCalculatorFile:(NSString *)aName;
+
 - (int)DefaultCalculator;
 - (void)setDefaultCalculator:(int)aIndex;
 

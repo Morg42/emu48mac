@@ -425,7 +425,8 @@ NSString *GetStringParam(KmlBlock* pBlock, TokenId eBlock, TokenId eCommand, UIN
 	}
 	if (!romLoadSuccess)
 	{
-        errReason = NSLocalizedString(@"The KML Script doesn't specify the ROM to use, or the ROM could not be loaded.",@"");
+        if (nil == errReason)
+            errReason = NSLocalizedString(@"The KML Script doesn't specify the ROM to use, or the ROM could not be loaded.",@"");
 		AddToLog(errReason);
 		goto quit;
 	}
@@ -460,7 +461,7 @@ quit:
         {
             *outError = [NSError errorWithDomain:[[NSBundle mainBundle] bundleIdentifier]
                                             code:-1
-                                        userInfo:[NSDictionary dictionaryWithObjectsAndKeys:NSLocalizedString(@"Calculator template file could not be opened because it contains errors.",@""), NSLocalizedDescriptionKey, [NSString stringWithString: errReason], NSLocalizedFailureReasonErrorKey, nil]];
+                                        userInfo:[NSDictionary dictionaryWithObjectsAndKeys:NSLocalizedString(@"Calculator template file could not be opened because it contains errors.",@""), NSLocalizedDescriptionKey, errReason, NSLocalizedFailureReasonErrorKey, errReason, NSLocalizedRecoverySuggestionErrorKey, nil]];
         }
 		AddToLog(NSLocalizedString(@"Press Close to Abort.",@""));
         [self DisplayKMLLog:self];
@@ -978,6 +979,8 @@ quit:
     [mainBitmap release];
     [lcdColors release];
     [kmlPath release];
+    [romPath release];
+    [patchPath release];
     [super dealloc];
 }
 
@@ -995,11 +998,13 @@ quit:
 
 - (void)parsedRomPath:(NSString *)path
 {
-    romPath = path;
+    [romPath release];
+    romPath = [path copy];
 }
 - (void)parsedPatchPath:(NSString *)path
 {
-    patchPath = path;
+    [patchPath release];
+    patchPath = [path copy];
 }
 - (void)parsedVKey:(KmlBlock *)aVKey atIndex:(int)aIndex
 {
@@ -1061,7 +1066,8 @@ quit:
 - (void)reloadRom
 {
     MapRom([romPath UTF8String]);
-    PatchRom([patchPath UTF8String]);
+    if (patchPath)
+        PatchRom([patchPath UTF8String]);
 }
 - (void)reloadButtons:(BYTE *)Keyboard_Row size:(UINT)nSize
 {
