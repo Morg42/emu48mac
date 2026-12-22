@@ -31,6 +31,7 @@
 //    released  expects the stack and the pending digit left by "held"
 //    badskin   change to "missing.kml" next to the open skin, which must fail
 //    norom     expects an alert that names the missing ROM and where to put it
+//    badrom    expects an alert that the ROM file is not a ROM
 //
 
 #ifdef EMU48_SELFTEST
@@ -80,7 +81,7 @@ static unsigned short MacKeyCodeForDigit(unichar digit)
 #pragma mark - Reporting
 
 static int gFailures = 0;
-static NSString * volatile gExpectedAlert;     // only set by "norom"
+static NSString * volatile gExpectedAlert;     // only set by "norom" and "badrom"
 static volatile int gTones = 0;
 
 static BOOL Check(BOOL ok, NSString *name, NSString *detail)
@@ -678,14 +679,25 @@ static void RunBadSkin(void)
     Check(WaitForStack(5, 321654987), @"input after a failed skin change", StackDescription());
 }
 
+// The skin cannot be opened and the alert about it contains all texts.
+static void CheckRefusedRom(NSArray *texts)
+{
+    BOOL shown = WaitUntil(^BOOL{ return nil != gExpectedAlert; });
+    if (!Check(shown, @"alert about the ROM", @"none was shown"))
+        return;
+    for (NSString *text in texts)
+        Check([gExpectedAlert containsString: text], [@"alert says " stringByAppendingString: text], gExpectedAlert);
+    Check(![Backend() isRunning], @"no calculator without a ROM", @"one is running");
+}
+
 static void RunNoRom(void)
 {
-    NSString *folder = [CalcPrefController userCalculatorsPath];
-    BOOL shown = WaitUntil(^BOOL{ return nil != gExpectedAlert; });
-    if (!Check(shown, @"alert about the missing ROM", @"none was shown"))
-        return;
-    Check([gExpectedAlert containsString: @".48G"] && [gExpectedAlert containsString: folder], @"alert names the ROM and its folder", gExpectedAlert);
-    Check(![Backend() isRunning], @"no calculator without a ROM", @"one is running");
+    CheckRefusedRom(@[@"MISSING.48G", [CalcPrefController userCalculatorsPath]]);
+}
+
+static void RunBadRom(void)
+{
+    CheckRefusedRom(@[@"does not contain a calculator ROM"]);
 }
 
 static void RunBlank(void)
@@ -717,7 +729,7 @@ static void RunBlank(void)
 // Unexpected alerts become failed checks: nobody is there to answer them.
 + (void)interceptAlerts
 {
-    BOOL expected = [[self scenario] isEqualToString: @"norom"];
+    BOOL expected = [@[@"norom", @"badrom"] containsObject: [self scenario]];
     Method show = class_getInstanceMethod([NSAlert class], @selector(runModal));
     method_setImplementation(show, imp_implementationWithBlock(^NSModalResponse(NSAlert *alert) {
         NSString *text = [NSString stringWithFormat: @"%@ %@", [alert messageText], [alert informativeText]];
@@ -823,6 +835,8 @@ static void RunBlank(void)
             RunBadSkin();
         else if ([scenario isEqualToString: @"norom"])
             RunNoRom();
+        else if ([scenario isEqualToString: @"badrom"])
+            RunBadRom();
         else
             Check(NO, @"scenario", @"EMU48_SELFTEST_SCENARIO is not set to a known scenario");
         Finish();

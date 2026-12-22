@@ -439,7 +439,7 @@ NSString *GetStringParam(KmlBlock* pBlock, TokenId eBlock, TokenId eCommand, UIN
 	}
 	if (!romCrcValid)					// build patched ROM fingerprint and check for unpacked data
 	{
-        errReason = NSLocalizedString(@"Packed ROM image detected.",@"");
+        errReason = NSLocalizedString(@"The ROM file does not contain a calculator ROM.",@"");
 		AddToLog(errReason);
 //		UnmapRom();						// memory is freed elsewhere
 		goto quit;

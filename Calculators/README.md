@@ -22,9 +22,5 @@ example read out from your HP 48GX. Name it `ROM.48G` and put it into either
 - this folder before you build, which puts it into the app. Git ignores it here.
   The self test needs it in this folder.
 
-Emu48 needs the ROM unpacked: 1,048,576 bytes with one nibble per byte. A dump
-of 524,288 bytes is packed. This converts one named `dump.bin`:
-
-```bash
-python3 -c "d = open('dump.bin', 'rb').read(); open('ROM.48G', 'wb').write(bytes(n for b in d for n in (b & 15, b >> 4)))"
-```
+The file may be packed (524,288 bytes) or unpacked (1,048,576 bytes, one nibble
+per byte).

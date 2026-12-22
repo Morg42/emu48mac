@@ -224,6 +224,36 @@ BOOL CrcRom(WORD *pwChk)		// calculate fingerprint of ROM
 	return TRUE;
 }
 
+static BOOL IsPacked(const BYTE *data, size_t size)
+{
+    size_t i;
+    for (i = 0; i < size; ++i)
+        if (data[i] & 0xF0)
+            return YES;
+    return NO;
+}
+
+// Replaces a mapped ROM that holds two nibbles per byte, the low one first, by
+// an unpacked copy. Leaves it alone if its size is not that of a ROM.
+static VOID UnpackRom(VOID)
+{
+    size_t size = dwRomSize;
+    size_t i;
+    if ((size & (size - 1)) != 0 || !IsPacked(pbyRom, size))
+        return;
+    LPBYTE unpacked = mmap(NULL, 2 * size, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANON, -1, 0);
+    if (unpacked == MAP_FAILED)
+        return;
+    for (i = 0; i < size; ++i)
+    {
+        unpacked[2 * i]     = pbyRom[i] & 0x0F;
+        unpacked[2 * i + 1] = pbyRom[i] >> 4;
+    }
+    munmap(pbyRom, size);
+    pbyRom = unpacked;
+    dwRomSize = (DWORD)(2 * size);
+}
+
 BOOL MapRom(LPCTSTR szFilename)
 {
     BOOL result = NO;
@@ -301,6 +331,7 @@ BOOL MapRom(LPCTSTR szFilename)
                 else
                 {
                     pbyRom = (LPBYTE)rom;
+                    UnpackRom();
                     result = YES;
                 }
             } while(NO);
