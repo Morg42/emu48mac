@@ -9,25 +9,26 @@
 //  loop and reads results from the emulated calculator's own stack.
 //  Prints "PASS <check>" / "FAIL <check>: <detail>" to stdout, then "DONE".
 //
+//  All runs share the app's preferences; only one of them may remember its
+//  calculator there, the others get EMU48_SELFTEST_FORGET=1.
+//
 //  EMU48_SELFTEST_SCENARIO selects what to run:
 //    session  input, live change to every other skin, close with paused debugger
 //    close    close a running calculator
 //    typing   a series of numbers; the runner stalls the app meanwhile
-//    save     input, then quit; forgets recent documents first
+//    save     input, then quit
 //    resume   expects the stack left by "save", changes it, then quits with the
 //             debugger open
 //    restore  expects the stack left by "save"
 //    resumed  expects the stack left by "resume"
 //    blank    quit a new calculator without using it
 //    second   try to open another calculator, then quit
-//    closebutton  close with the window's button, which saves
+//    closebutton  close with the window's button, which saves; then click the
+//                 Dock icon and expect the stack left by "resume"
 //    autosave  input while saving periodically, then end without quitting
 //    unsaved   expects no periodic saving
 //    held      input, then end during a periodic save with a key held down
 //    released  expects the stack and the pending digit left by "held"
-//
-//  EMU48_SELFTEST_FORGET=1 keeps the run out of the recent documents, a list
-//  that all runs share.
 //
 
 #ifdef EMU48_SELFTEST
@@ -294,6 +295,21 @@ static BOOL CheckSingleCalculator(NSString *name)
     return Check(count == 1, name, [NSString stringWithFormat: @"%lu calculators are open", (unsigned long)count]);
 }
 
+// The HP keeps the time at which timer 2 expires, in 1/8192 s since the year 0.
+static void CheckClock(void)
+{
+    __block double seconds = 0;
+    RunInEventLoop(^{
+        ULONGLONG ticks = 0;
+        int i;
+        for (i = 12; i >= 0; --i)
+            ticks = ticks << 4 | Chipset.Port0[0x58 + i];
+        seconds = ((double)ticks - (int)ReadT2() - 0x0001cf2e8f800000) / 8192;
+    });
+    double local = [[NSDate date] timeIntervalSince1970] + [[NSTimeZone localTimeZone] secondsFromGMT];
+    Check(fabs(seconds - local) < 2, @"clock", [NSString stringWithFormat: @"off by %.1f s", seconds - local]);
+}
+
 static BOOL CheckOpened(void)
 {
     BOOL ok = WaitUntil(^BOOL{ return [Backend() isRunning] && nil != [[Backend() calcView] window]; });
@@ -409,6 +425,7 @@ static void RunSession(void)
         return;
     RunInEventLoop(^{ skin = [[Backend() selfTestKmlName] copy]; });
     DeclineMemoryRecovery();
+    CheckClock();
     CheckDisplay(skin);
     CheckInput(skin);
     for (NSString *path in OtherSkins())
@@ -463,8 +480,10 @@ static void RunSave(void)
 
 static void RunRestore(void)
 {
-    if (CheckOpened())
-        Check(WaitForStack(321654987, [kDigits doubleValue]), @"restore keeps stack", StackDescription());
+    if (!CheckOpened())
+        return;
+    Check(WaitForStack(321654987, [kDigits doubleValue]), @"restore keeps stack", StackDescription());
+    CheckClock();
 }
 
 static void RunResume(void)
@@ -514,13 +533,30 @@ static void RunSecond(void)
     QuitApp();
 }
 
+// The event that the Dock sends to a running app.
+static void ClickDockIcon(void)
+{
+    RunInEventLoop(^{
+        NSAppleEventDescriptor *event = [NSAppleEventDescriptor appleEventWithEventClass:kCoreEventClass eventID:kAEReopenApplication
+            targetDescriptor:[NSAppleEventDescriptor currentProcessDescriptor] returnID:kAutoGenerateReturnID transactionID:kAnyTransactionID];
+        [event sendEventWithOptions:NSAppleEventSendNoReply timeout:TIMEOUT error:NULL];
+    });
+}
+
 static void RunCloseButton(void)
 {
     if (!CheckOpened())
         return;
     PostToEventLoop(^{ [[[Backend() calcView] window] performClose: nil]; });
-    Check(WaitUntil(^BOOL{ return ![Backend() isRunning] && 0 == [[[NSDocumentController sharedDocumentController] documents] count]; }),
-          @"close button", @"calculator does not close");
+    if (!Check(WaitUntil(^BOOL{ return ![Backend() isRunning] && 0 == [[[NSDocumentController sharedDocumentController] documents] count]; }),
+               @"close button", @"calculator does not close"))
+        return;
+    ClickDockIcon();
+    if (!CheckOpened())
+        return;
+    Check(WaitForStack(5, 321654987), @"Dock click brings the calculator back", StackDescription());
+    ClickDockIcon();
+    CheckSingleCalculator(@"Dock click with an open calculator");
 }
 
 static NSDate *SavedDate(void)
@@ -567,6 +603,7 @@ static void RunAutoSave(void)
     DeclineMemoryRecovery();
     CheckPeriodicSave(@"periodic save");
     CheckInput(@"while saving:");
+    CheckClock();
 
     RunInEventLoop(^{
         [(CalcAppController *)[NSApp delegate] showDebugger: nil];
@@ -652,11 +689,6 @@ static void RunBlank(void)
     }
     [self reportAlertsAsFailures];
     [NSApp setActivationPolicy: NSApplicationActivationPolicyAccessory];
-    if ([[self scenario] isEqualToString: @"save"])
-    {
-        // The first document controller becomes the shared one, so it must be the app's class.
-        [[[CalcDocumentController alloc] init] clearRecentDocuments: nil];
-    }
 }
 
 + (void)launched:(NSNotification *)notification

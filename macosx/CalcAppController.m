@@ -154,20 +154,18 @@ VOID UpdateWindowStatus(VOID){}
 // Does nothing if a calculator is open.
 - (BOOL)applicationOpenUntitledFile:(NSApplication *)app
 {
-    NSDocumentController *dc = [NSDocumentController sharedDocumentController];
+    CalcDocumentController *dc = documentController;
     if (![[NSUserDefaults standardUserDefaults] boolForKey: @"ReloadFiles"] || [[dc documents] count] > 0)
         return YES;
 
-    for (NSURL *url in [dc recentDocumentURLs])
+    NSURL *url = [dc lastCalculatorURL];
+    if (url)
     {
-        if (![url checkResourceIsReachableAndReturnError: NULL])
-            continue;
         NSError *err = nil;
         if ([dc openDocumentWithContentsOfURL:url display:YES error:&err])
             return YES;
         if (err)
             [dc presentError: err];
-        break;
     }
 
     if ([newCalcMenu numberOfItems] > 0)
@@ -175,9 +173,14 @@ VOID UpdateWindowStatus(VOID){}
     return YES;
 }
 
+// Clicking the Dock icon brings back a closed calculator, even if another
+// window such as the debugger is open. AppKit restores a minimized one.
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app
                     hasVisibleWindows:(BOOL)flag
 {
+    if ([[documentController documents] count] > 0)
+        return YES;
+    [self applicationOpenUntitledFile: app];
     return NO;
 }
 

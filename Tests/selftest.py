@@ -48,12 +48,13 @@ class Launch:
 class Case:
     """Launches that share one home folder and run in sequence.
 
-    Only one case may use the recent documents: macOS keeps one list per app.
+    Only one case may reopen the calculator used last: the app remembers it in
+    its preferences, which all homes share.
     """
 
     name: str
     launches: list[Launch]
-    uses_recent_documents: bool = False
+    reopens: bool = False
 
 
 @dataclass
@@ -91,7 +92,7 @@ def cases() -> list[Case]:
             Launch("blank", first), Launch("resumed", state),
             Launch("second", first),
             Launch("autosave", first, settings=often), Launch("restore"),
-        ], uses_recent_documents=True),
+        ], reopens=True),
     ]
 
 
@@ -104,7 +105,7 @@ def stall(process: subprocess.Popen[str]) -> None:
         process.send_signal(signal.SIGCONT)
 
 
-def run_launch(launch: Launch, home: Path, uses_recent_documents: bool = False) -> list[str]:
+def run_launch(launch: Launch, home: Path, reopens: bool = False) -> list[str]:
     """Run the app once and return its check lines."""
     command = [str(APP / "Contents/MacOS/Emu48")]
     if launch.document:
@@ -112,7 +113,7 @@ def run_launch(launch: Launch, home: Path, uses_recent_documents: bool = False) 
     for name, value in launch.settings.items():
         command += [f"-{name}", value]
     env = dict(os.environ, CFFIXED_USER_HOME=str(home), EMU48_SELFTEST_SCENARIO=launch.scenario)
-    if not uses_recent_documents:
+    if not reopens:
         env["EMU48_SELFTEST_FORGET"] = "1"
     process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     if launch.stalls:
@@ -143,7 +144,7 @@ def run_case(case: Case) -> Result:
         (home / "Library/Preferences").mkdir(parents=True)
         (home / "Library/Application Support").mkdir()
         for launch in case.launches:
-            lines += run_launch(launch, home, case.uses_recent_documents)
+            lines += run_launch(launch, home, case.reopens)
             if any(line.startswith("FAIL") for line in lines):
                 break
     return Result(case.name, lines)

@@ -26,4 +26,7 @@
 
 // Subclassing NSDocumentController to get only-one-document-open-at-a-time functionality
 @interface CalcDocumentController : NSDocumentController
+
+/// The calculator opened or saved last, else the newest one in the app's own folder; nil if there is none.
+- (NSURL *)lastCalculatorURL;
 @end

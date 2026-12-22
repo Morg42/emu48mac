@@ -16,8 +16,11 @@
 #import "EMU48.H"
 #import <objc/message.h>
 
+static NSString * const kLastCalculator = @"LastCalculator";
+
 @interface CalcDocument ()
 + (NSString *)stateFileType;
++ (NSURL *)stateFolderURL;
 @end
 
 @implementation CalcDocument {
@@ -267,48 +270,33 @@
     }];
 }
 
+// Folder for calculators saved without asking for a name; nil if it cannot be created.
++ (NSURL *)stateFolderURL
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSURL *support = [[fm URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask] firstObject];
+    NSURL *folder = [[support URLByAppendingPathComponent: CALC_USER_PATH] URLByAppendingPathComponent: CALC_STATE_PATH];
+    NSError *error = nil;
+    if (folder && [fm createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:&error])
+        return folder;
+    NSLog(@"%@", error);
+    return nil;
+}
+
 // Where a calculator that was never saved goes: state.e48, or the first free
 // "state N.e48", so it cannot replace another saved calculator.
 + (NSURL *)defaultFileURL
 {
-    NSArray *systemPaths = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES);
-    if (systemPaths && [systemPaths count] > 0)
+    NSURL *folder = [self stateFolderURL];
+    NSString *baseName = [CALC_DEFAULT_STATE stringByDeletingPathExtension];
+    NSURL *url = [folder URLByAppendingPathComponent: CALC_DEFAULT_STATE];
+    int number;
+    for (number = 2; [[NSFileManager defaultManager] fileExistsAtPath: [url path]]; ++number)
     {
-        NSString *statePath = [[[systemPaths objectAtIndex: 0] stringByAppendingPathComponent: CALC_USER_PATH] stringByAppendingPathComponent: CALC_STATE_PATH];
-        NSFileManager *fm = [NSFileManager defaultManager];
-        BOOL isFolder = NO;
-        if (![fm fileExistsAtPath:statePath isDirectory:&isFolder])
-        {
-            NSArray *pathComponents = [statePath pathComponents];
-            NSString *parentPath = @"";
-            NSString *pathComp;
-            NSEnumerator *pathEnum = [pathComponents objectEnumerator];
-            while ((pathComp = [pathEnum nextObject]))
-            {
-                parentPath = [parentPath stringByAppendingPathComponent: pathComp];
-                if (![fm fileExistsAtPath:parentPath isDirectory:&isFolder])
-                {
-                    NSError *error = nil;
-                    [fm createDirectoryAtPath:parentPath withIntermediateDirectories:YES attributes:nil error:&error];
-                    if (error)
-                        NSLog(@"%@", [error localizedDescription]);
-                }
-            }
-        }
-        else if (!isFolder)
-        {
-            return nil;
-        }
-        NSString *baseName = [CALC_DEFAULT_STATE stringByDeletingPathExtension];
-        NSString *fileName = CALC_DEFAULT_STATE;
-        int number;
-        for (number = 2; [fm fileExistsAtPath: [statePath stringByAppendingPathComponent: fileName]]; ++number)
-        {
-            fileName = [[NSString stringWithFormat: @"%@ %d", baseName, number] stringByAppendingPathExtension: [CALC_DEFAULT_STATE pathExtension]];
-        }
-        return [NSURL fileURLWithPath: [statePath stringByAppendingPathComponent: fileName]];
+        NSString *fileName = [NSString stringWithFormat: @"%@ %d", baseName, number];
+        url = [folder URLByAppendingPathComponent: [fileName stringByAppendingPathExtension: [CALC_DEFAULT_STATE pathExtension]]];
     }
-    return nil;
+    return url;
 }
 
 // State file type of the running calculator model.
@@ -586,13 +574,41 @@
 //    }];
 //}
 
+// Called for every calculator that is opened or saved.
 - (void)noteNewRecentDocument:(NSDocument *)aDocument
 {
     NSString *type = [aDocument fileType];
     if ([type hasPrefix: @"com.dw.emu48-state"])
     {
+        [[NSUserDefaults standardUserDefaults] setObject:[[aDocument fileURL] path] forKey:kLastCalculator];
         [super noteNewRecentDocument: aDocument];
     }
+}
+
+// macOS drops recentDocumentURLs when the app's signature changes, which every
+// ad hoc signed build does, so the app keeps track itself.
+- (NSURL *)lastCalculatorURL
+{
+    NSString *path = [[NSUserDefaults standardUserDefaults] stringForKey: kLastCalculator];
+    if (path && [[NSFileManager defaultManager] fileExistsAtPath: path])
+        return [NSURL fileURLWithPath: path];
+
+    NSURL *newest = nil;
+    NSDate *newestDate = [NSDate distantPast];
+    NSURL *folder = [CalcDocument stateFolderURL];
+    NSArray *files = folder ? [[NSFileManager defaultManager] contentsOfDirectoryAtURL:folder includingPropertiesForKeys:@[NSURLContentModificationDateKey] options:NSDirectoryEnumerationSkipsHiddenFiles error:NULL] : nil;
+    for (NSURL *file in files)
+    {
+        NSDate *date = nil;
+        if ([[file pathExtension] isEqualToString: [CALC_DEFAULT_STATE pathExtension]]
+            && [file getResourceValue:&date forKey:NSURLContentModificationDateKey error:NULL]
+            && [date compare: newestDate] == NSOrderedDescending)
+        {
+            newest = file;
+            newestDate = date;
+        }
+    }
+    return newest;
 }
 
 - (BOOL)validateUserInterfaceItem:(id <NSValidatedUserInterfaceItem>)anItem
