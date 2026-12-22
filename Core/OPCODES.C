@@ -4,6 +4,7 @@
  *   This file is part of Emu48
  *
  *   Copyright (C) 1995 Sebastien Carlier
+ *   Modified in 2026, see README.md.
  *   Copyright (C) 1999 Christoph Gieﬂelink
  *
  */
@@ -1030,7 +1031,10 @@ VOID o807(LPBYTE I) // SHUTDN
 		}
 	}
 	ScanKeyboard(TRUE,FALSE);				// update Chipset.in register (direct)
-	if (w.in == 0 && bShutdn)				// shut down only when enabled
+	// out register going low during shutdown, so normal keys produce a rising
+	// edge trigger when out register going high again. Because the ON key is not
+	// connected to the out register, the rising edge trigger must be done manually.
+	if ((w.in & 0x7FFF) == 0 && bShutdn)	// shut down only when enabled
 	{
 		w.Shutdn = TRUE;					// set mode before exit emulation loop
 		bInterrupt = TRUE;

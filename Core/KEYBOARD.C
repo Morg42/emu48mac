@@ -104,11 +104,13 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
 	return;
 }
 
-// TRUE when the emulated CPU cannot react to the actual key state: it is
-// stopped by the debugger, or it sleeps and no pressed key wakes it up.
-static BOOL IsKeyStateIgnored(VOID)
+// TRUE when the emulated CPU does not react to the actual key state any more:
+// it is stopped by the debugger, or it sleeps and no pressed key wakes it up.
+// It also sleeps with the ON key held, but only after having run (bRan) for it.
+static BOOL IsKeyStateIgnored(BOOL bRan)
 {
-	return nDbgState > DBG_RUN || (Chipset.Shutdn && Chipset.in == 0);
+	return nDbgState > DBG_RUN
+		|| (Chipset.Shutdn && (Chipset.in == 0 || (bRan && Chipset.in == 0x8000)));
 }
 
 // Holds the actual key state until the calculator had KEY_HOLD_TIME to see it.
@@ -118,6 +120,7 @@ static VOID HoldKeyState(VOID)
 {
 	// half of the cpu cycles of one slice, T2CYCLES belong to 1/16384 s
 	CONST QWORD qwMinCycles = (QWORD) T2CYCLES * 16384 * KEY_HOLD_SLICE / 1000 / 2;
+	CONST QWORD qwPressed = Chipset.cycles;
 	UINT uHeld = 0;
 	UINT uWaited;
 
@@ -126,7 +129,7 @@ static VOID HoldKeyState(VOID)
 		CONST QWORD qwStart = Chipset.cycles;
 
 		Sleep(KEY_HOLD_SLICE);
-		if (IsKeyStateIgnored() || Chipset.cycles - qwStart >= qwMinCycles)
+		if (IsKeyStateIgnored(Chipset.cycles != qwPressed) || Chipset.cycles - qwStart >= qwMinCycles)
 			uHeld += KEY_HOLD_SLICE;
 	}
 	return;

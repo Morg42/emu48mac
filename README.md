@@ -14,7 +14,8 @@ An HP 48GX calculator for the Mac, with a debugger. This is a Cocoa port of
 
 The first two numbers are the version of Emu48 for Windows whose emulator core
 this app contains, the last one counts the Mac releases based on it. So 1.47.2 is
-the second Mac release with the core of Emu48 1.47.
+the second Mac release with the core of Emu48 1.47. Single fixes from later Windows
+versions are listed in the changelog.
 
 ## Install
 
@@ -83,6 +84,14 @@ JEMAC skin.
 [dgis/emu48mac]: https://github.com/dgis/emu48mac
 
 # Changelog
+
+## 1.47.3 (not released yet)
+
+* Fix the app quitting when a calculator program contains an invalid instruction.
+* Take over fixes from Emu48 1.68:
+  * Execute 36 register instructions that were treated as invalid.
+  * Read instructions correctly that cross from one memory page to the next.
+  * Let the calculator go to sleep while ON is held.
 
 ## 1.47.2 (2026-12-22)
 

@@ -4,6 +4,7 @@
  *   This file is part of Emu48
  *
  *   Copyright (C) 1999 Christoph Gieﬂelink
+ *   Modified in 2026, see README.md.
  *
  */
 #include "pch.h"
@@ -345,17 +346,17 @@ static const JMPTAB o81Af2_[] =
 	o81Af22,    F,
 	o81Af23,    F,
 	o81Af24,    F,
-	o_invalid6, F,
-	o_invalid6, F,
-	o_invalid6, F,
+	o81Af21, F,
+	o81Af22, F,
+	o81Af23, F,
 	o81Af28,    F,
 	o81Af29,    F,
 	o81Af2A,    F,
 	o81Af2B,    F,
 	o81Af2C,    F,
-	o_invalid6, F,
-	o_invalid6, F,
-	o_invalid6, F
+	o81Af29, F,
+	o81Af2A, F,
+	o81Af2B, F
 };
 
 static const JMPTAB o81Af1_[] =
@@ -365,17 +366,17 @@ static const JMPTAB o81Af1_[] =
 	o81Af12,    F,
 	o81Af13,    F,
 	o81Af14,    F,
-	o_invalid6, F,
-	o_invalid6, F,
-	o_invalid6, F,
+	o81Af11, F,
+	o81Af12, F,
+	o81Af13, F,
 	o81Af18,    F,
 	o81Af19,    F,
 	o81Af1A,    F,
 	o81Af1B,    F,
 	o81Af1C,    F,
-	o_invalid6, F,
-	o_invalid6, F,
-	o_invalid6, F
+	o81Af19, F,
+	o81Af1A, F,
+	o81Af1B, F
 };
 
 static const JMPTAB o81Af0_[] =
@@ -385,17 +386,17 @@ static const JMPTAB o81Af0_[] =
 	o81Af02,    F,
 	o81Af03,    F,
 	o81Af04,    F,
-	o_invalid6, F,
-	o_invalid6, F,
-	o_invalid6, F,
+	o81Af01, F,
+	o81Af02, F,
+	o81Af03, F,
 	o81Af08,    F,
 	o81Af09,    F,
 	o81Af0A,    F,
 	o81Af0B,    F,
 	o81Af0C,    F,
-	o_invalid6, F,
-	o_invalid6, F,
-	o_invalid6, F
+	o81Af09, F,
+	o81Af0A, F,
+	o81Af0B, F
 };
 
 static const JMPTAB o81A_[] =
@@ -625,17 +626,17 @@ static const JMPTAB o12_[] =
 	o122,       F,
 	o123,       F,
 	o124,       F,
-	o_invalid3, F,
-	o_invalid3, F,
-	o_invalid3, F,
+	o121, F,
+	o122, F,
+	o123, F,
 	o128,       F,
 	o129,       F,
 	o12A,       F,
 	o12B,       F,
 	o12C,       F,
-	o_invalid3, F,
-	o_invalid3, F,
-	o_invalid3, F
+	o129, F,
+	o12A, F,
+	o12B, F
 };
 
 static const JMPTAB o11_[] =
@@ -645,17 +646,17 @@ static const JMPTAB o11_[] =
 	o112,       F,
 	o113,       F,
 	o114,       F,
-	o_invalid3, F,
-	o_invalid3, F,
-	o_invalid3, F,
+	o111, F,
+	o112, F,
+	o113, F,
 	o118,       F,
 	o119,       F,
 	o11A,       F,
 	o11B,       F,
 	o11C,       F,
-	o_invalid3, F,
-	o_invalid3, F,
-	o_invalid3, F
+	o119, F,
+	o11A, F,
+	o11B, F
 };
 
 static const JMPTAB o10_[] =
@@ -665,17 +666,17 @@ static const JMPTAB o10_[] =
 	o102,       F,
 	o103,       F,
 	o104,       F,
-	o_invalid3, F,
-	o_invalid3, F,
-	o_invalid3, F,
+	o101, F,
+	o102, F,
+	o103, F,
 	o108,       F,
 	o109,       F,
 	o10A,       F,
 	o10B,       F,
 	o10C,       F,
-	o_invalid3, F,
-	o_invalid3, F,
-	o_invalid3, F
+	o109, F,
+	o10A, F,
+	o10B, F
 };
 
 static const JMPTAB o1_[] =

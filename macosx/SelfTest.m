@@ -29,6 +29,9 @@
 //    unsaved   expects no periodic saving
 //    held      input, then end during a periodic save with a key held down
 //    released  expects the stack and the pending digit left by "held"
+//    cpu       run single instructions on the emulated CPU
+//    onkey     switch the calculator off and on; the runner stalls the app
+//              meanwhile
 //    badskin   change to "missing.kml" next to the open skin, which must fail
 //    norom     expects an alert that names the missing ROM and where to put it
 //    firststart  like "norom", but with the default skin; then adds the ROM,
@@ -42,6 +45,8 @@
 #import "EMU48.H"
 #import "IO.H"
 #import "DEBUGGER.H"
+#import "OPCODES.H"
+#import "OPS.H"
 #import "CalcAppController.h"
 #import "CalcBackend.h"
 #import "CalcDebugger.h"
@@ -64,6 +69,8 @@ typedef struct { unsigned out, in; } MatrixKey;
 
 static const MatrixKey kKeyEnter = {4, 16};
 static const MatrixKey kKeyF     = {8, 1};      // menu key below "NO"
+static const MatrixKey kKeyOn    = {0, 0x8000};
+static const MatrixKey kKeyRightShift = {1, 32};
 
 static MatrixKey KeyForDigit(unichar digit)
 {
@@ -471,6 +478,156 @@ static void RunTyping(void)
     }
 }
 
+#pragma mark - CPU
+
+// Executes one instruction from address on registers filled with a pattern and
+// returns the resulting state. Memory and the calculator's state are kept.
+static CHIPSET Execute(const BYTE *code, UINT length, DWORD address)
+{
+    const CHIPSET original = Chipset;
+    BYTE saved[32];
+    UINT i;
+    for (i = 0; i < length; ++i)
+    {
+        LPBYTE nibble = RMap[(address + i) >> 12] + ((address + i) & 0xFFF);
+        saved[i] = *nibble;
+        *nibble = code[i];
+    }
+    LPBYTE registers[] = {Chipset.A, Chipset.B, Chipset.C, Chipset.D, Chipset.R0, Chipset.R1, Chipset.R2, Chipset.R3, Chipset.R4};
+    for (i = 0; i < ARRAYSIZEOF(registers) * 16; ++i)
+        registers[i / 16][i % 16] = (BYTE)((i * 7 + i / 16) & 0xF);
+    Chipset.P = 0;
+    Chipset.pc = address;
+    PCHANGED;
+    EvalOpcode(FASTPTR(address));
+
+    const CHIPSET result = Chipset;
+    Chipset = original;
+    PCHANGED;
+    for (i = 0; i < length; ++i)
+        RMap[(address + i) >> 12][(address + i) & 0xFFF] = saved[i];
+    return result;
+}
+
+static BOOL SameRegisters(const CHIPSET *a, const CHIPSET *b)
+{
+    return 0 == memcmp(a->A, b->A, 16) && 0 == memcmp(a->B, b->B, 16) && 0 == memcmp(a->C, b->C, 16) && 0 == memcmp(a->D, b->D, 16)
+        && 0 == memcmp(a->R0, b->R0, 16) && 0 == memcmp(a->R1, b->R1, 16) && 0 == memcmp(a->R2, b->R2, 16)
+        && 0 == memcmp(a->R3, b->R3, 16) && 0 == memcmp(a->R4, b->R4, 16) && a->pc == b->pc;
+}
+
+// The CPU ignores one bit of the register number in moves between A or C and
+// R0 to R4, so the numbers 5 to 7 mean R1 to R3.
+static void CheckRegisterAliases(void)
+{
+    static const BYTE groups[][5] = {{1, 0}, {1, 1}, {1, 2}, {8, 1, 0xA, 0xF, 0}, {8, 1, 0xA, 0xF, 1}, {8, 1, 0xA, 0xF, 2}};
+    static const BYTE numbers[] = {5, 6, 7, 0xD, 0xE, 0xF};
+    const DWORD address = 0x80100;
+    UINT g, n, wrong = 0;
+    for (g = 0; g < ARRAYSIZEOF(groups); ++g)
+    {
+        const UINT length = g < 3 ? 3 : 6;
+        BYTE code[6];
+        memcpy(code, groups[g], length - 1);
+        for (n = 0; n < ARRAYSIZEOF(numbers); ++n)
+        {
+            code[length - 1] = numbers[n];
+            CHIPSET alias = Execute(code, length, address);
+            code[length - 1] = numbers[n] - 4;
+            CHIPSET plain = Execute(code, length, address);
+            wrong += !SameRegisters(&alias, &plain) || plain.pc != address + length;
+        }
+    }
+    Check(0 == wrong, @"register aliases", [NSString stringWithFormat: @"%u of 36 instructions differ", wrong]);
+}
+
+// Loads a constant with an instruction that starts in one page and ends in the
+// next one, which is somewhere else in the Mac's memory.
+static void CheckPageBoundary(void)
+{
+    static const BYTE code[] = {3, 0xF, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0xA, 0xB, 0xC, 0xD, 0xE, 0xF, 0};
+    static BYTE page[0x1000];
+    const DWORD boundary = 0x81000;
+    const LPBYTE mapped = RMap[boundary >> 12];
+    UINT inside, wrong = 0;
+    RMap[boundary >> 12] = page;
+    for (inside = 1; inside < sizeof(code); ++inside)
+    {
+        CHIPSET result = Execute(code, sizeof(code), boundary - inside);
+        wrong += 0 != memcmp(result.C, code + 2, 16);
+    }
+    RMap[boundary >> 12] = mapped;
+    Check(0 == wrong, @"instruction across a page boundary", [NSString stringWithFormat: @"%u of %u read wrong data", wrong, inside - 1]);
+}
+
+// The power off routine sleeps with interrupts disabled while ON may be held.
+static void CheckSleepWithOnKey(void)
+{
+    static const BYTE code[] = {8, 0, 7};
+    const CHIPSET original = Chipset;
+    Chipset.Shutdn = FALSE;
+    Chipset.IR15X = 0x8000;
+    Chipset.inte = FALSE;
+    Chipset.IORam[TIMER1_CTRL] &= ~WKE;
+    Chipset.IORam[TIMER2_CTRL] &= ~WKE;
+    CHIPSET result = Execute(code, sizeof(code), 0x80100);
+    Chipset = original;
+    Check(result.Shutdn, @"sleep instruction while ON is held", @"the CPU stays awake");
+}
+
+// Programs contain such instructions by mistake; the CPU goes on behind them.
+static void CheckInvalidInstruction(void)
+{
+    static const BYTE code[] = {8, 1, 0xB, 0xF};
+    const DWORD address = 0x80100;
+    CHIPSET result = Execute(code, sizeof(code), address);
+    Check(result.pc == address + sizeof(code), @"invalid instruction is skipped", [NSString stringWithFormat: @"PC is %05X", result.pc]);
+}
+
+static void RunCpu(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    RunInEventLoop(^{
+        SwitchToState(SM_SLEEP);
+        CheckRegisterAliases();
+        CheckPageBoundary();
+        CheckInvalidInstruction();
+        CheckSleepWithOnKey();
+        SwitchToState(SM_RUN);
+    });
+    CheckInput(@"after running instructions:");
+}
+
+static BOOL WaitForDisplay(BOOL on)
+{
+    return WaitUntil(^BOOL{ return on == (0 != (Chipset.IORam[BITOFFSET] & DON)); });
+}
+
+static void RunOnKey(void)
+{
+    int i;
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    CheckInput(@"before ON:");
+    for (i = 1; i <= 5; ++i)
+    {
+        NSString *round = [NSString stringWithFormat: @" %d", i];
+        WaitUntilIdle();
+        Tap(kKeyRightShift);
+        Tap(kKeyOn);
+        if (!Check(WaitForDisplay(NO), [@"switch off" stringByAppendingString: round], EngineDescription()))
+            return;
+        WaitUntilIdle();
+        Tap(kKeyOn);
+        if (!Check(WaitForDisplay(YES), [@"switch on" stringByAppendingString: round], EngineDescription()))
+            return;
+    }
+    Check(WaitForStack(321654987, [kDigits doubleValue]), @"stack after switching off and on", StackDescription());
+}
+
 static void RunClose(void)
 {
     if (CheckOpened())
@@ -854,6 +1011,10 @@ static void RunBlank(void)
             RunHeld();
         else if ([scenario isEqualToString: @"released"])
             RunReleased();
+        else if ([scenario isEqualToString: @"cpu"])
+            RunCpu();
+        else if ([scenario isEqualToString: @"onkey"])
+            RunOnKey();
         else if ([scenario isEqualToString: @"badskin"])
             RunBadSkin();
         else if ([scenario isEqualToString: @"norom"])
