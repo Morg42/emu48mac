@@ -63,7 +63,8 @@ class Case:
 
     Only one case may reopen the calculator used last: the app remembers it in
     its preferences, which all homes share. prepare fills the home folder.
-    app is the copy of the test app to start.
+    app is the copy of the test app to start. A case that changes settings runs
+    after the others, which would be affected.
     """
 
     name: str
@@ -71,6 +72,7 @@ class Case:
     reopens: bool = False
     prepare: Callable[[Path], None] | None = None
     app: Path = APP
+    changes_settings: bool = False
 
 
 @dataclass
@@ -131,6 +133,7 @@ def cases() -> list[Case]:
         Case("sound", [Launch("sound", first)]),
         Case("sound of the original ROM", [Launch("sound", "{home}/skins/shared.kml")], prepare=add_own_skins),
         Case("copy and paste", [Launch("clipboard", first)]),
+        Case("memory card", [Launch("card", first), Launch("cardagain")], changes_settings=True),
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
         Case("skins without a ROM", [
             Launch("badskin", "{home}/skins/shared.kml"), Launch("typing", "{home}/skins/own.kml"),
@@ -239,7 +242,8 @@ def main() -> int:
     if not args.no_build:
         build_app()
     with ThreadPoolExecutor(PARALLEL_RUNS) as pool:
-        results = list(pool.map(run_case, cases()))
+        results = list(pool.map(run_case, [case for case in cases() if not case.changes_settings]))
+    results += [run_case(case) for case in cases() if case.changes_settings]
     results.append(check_app_unchanged())
 
     for result in results:

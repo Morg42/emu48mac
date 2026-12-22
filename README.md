@@ -51,6 +51,9 @@ You can also open `emu48.xcodeproj` in Xcode and run the scheme Emu48.
   file on its display. Text such as `« 1 2 + »`, `{ 1 2 }` or `'X^2'` becomes that
   object; programs may also be written as `\<< 1 2 + \>>`, as is common on the web.
   Other text arrives as a string.
+- The HP 48GX has a card with 128 KB in port 1, which is part of the saved
+  calculator. A second card of up to 4 MB is a file, see Preferences. A new card has
+  to be initialized with the command `PINIT`.
 - To add a skin made for Emu48, put its folder into
   `~/Library/Application Support/Emu48/Calculators/`. It can use the ROM and the
   sound patch of the skins that come with the app.
@@ -88,6 +91,10 @@ JEMAC skin.
 [dgis/emu48mac]: https://github.com/dgis/emu48mac
 
 # Changelog
+
+## 1.47.6 (not released yet)
+
+* Fix creating and choosing a memory card for port 2 in the settings.
 
 ## 1.47.5 (2026-12-23)
 

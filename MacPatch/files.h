@@ -19,6 +19,7 @@ typedef struct tnode
 } TREENODE;
 
 extern BOOL NewPort2(NSString *filename, int numBlocks);
+extern BOOL IsPort2File(NSString *filename);
 extern BOOL IsDataPacked(VOID *pMem, DWORD dwSize);
 
 @interface CalcState : NSObject

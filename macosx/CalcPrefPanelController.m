@@ -8,6 +8,7 @@
 #import "CalcPrefPanelController.h"
 #import "CalcPrefController.h"
 #import "files.h"
+#import "CalcBackend.h"
 
 #define PREF_TOOLBAR_ID     @"PREF_PANEL"
 #define PREF_STARTUP_ID     @"Startup"
@@ -21,6 +22,19 @@
 
 
 @implementation CalcPrefPanelController
+
+// The calculator restarts after a change of its cards, like the real one.
+- (BOOL)confirmCardChange
+{
+    if (![[CalcBackend sharedBackend] isRunning])
+        return YES;
+    NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+    [alert setMessageText: NSLocalizedString(@"Change the card in port 2?",@"")];
+    [alert setInformativeText: NSLocalizedString(@"The calculator restarts then and clears its stack. Variables and libraries are kept.",@"")];
+    [alert addButtonWithTitle: NSLocalizedString(@"Change Card",@"")];
+    [alert addButtonWithTitle: NSLocalizedString(@"Cancel",@"")];
+    return NSAlertFirstButtonReturn == [alert runModal];
+}
 
 - (IBAction)prefBrowsePort2File:(id)sender
 {
@@ -39,9 +53,23 @@
     {
         NSArray *filesToOpen = [oPanel URLs];
         NSString *aFile = [[filesToOpen objectAtIndex:0] path];
-        //[[NSUserDefaults standardUserDefaults] setObject:aFile forKey:@"Port2Filename"];
-        [prefModel setPort2Filename:aFile];
+        if (IsPort2File(aFile))
+        {
+            if ([self confirmCardChange])
+                [prefModel setPort2Filename: aFile];
+        }
+        else
+            [self showCardError: NSLocalizedString(@"This file is not a memory card.",@"")
+                         detail: NSLocalizedString(@"The image of a card for port 2 has one byte for each nibble, so it is twice as large as the card: 64, 256 or 512 KB, or 1, 2, 4 or 8 MB.",@"")];
     }
+}
+
+- (void)showCardError:(NSString *)message detail:(NSString *)detail
+{
+    NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+    [alert setMessageText: message];
+    [alert setInformativeText: detail];
+    [alert runModal];
 }
 
 - (IBAction)prefMakeCalculatorDefault:(id)sender
@@ -63,15 +91,20 @@
     if (result == NSModalResponseOK)
     {
         int blockIndex = (int)[cardSizePopup indexOfSelectedItem];
-        if (blockIndex < 0 || blockIndex >= sizeof(BLOCK_SIZES))
+        if (blockIndex < 0 || blockIndex >= (int)(sizeof(BLOCK_SIZES) / sizeof(BLOCK_SIZES[0])))
             blockIndex = 0;
         int numBlocks = BLOCK_SIZES[blockIndex];
-        if (NewPort2([[panel URL] absoluteString], numBlocks))
+        NSString *aFile = [[panel URL] path];
+        if (![self confirmCardChange])
+            return;
+        if (NewPort2(aFile, numBlocks))
         {
-            NSString *aFile = [[panel URL] absoluteString];
-            //[[NSUserDefaults standardUserDefaults] setObject:aFile forKey:@"Port2Filename"];
-            [prefModel setPort2Filename:aFile];
+            [prefModel setPort2Writeable: YES];
+            [prefModel setPort2Filename: aFile];
         }
+        else
+            [self showCardError: NSLocalizedString(@"The memory card could not be created.",@"")
+                         detail: NSLocalizedString(@"Choose a folder in which you may save files.",@"")];
     }
 }
 

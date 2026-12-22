@@ -34,6 +34,8 @@
 //              meanwhile
 //    clipboard  paste and copy numbers through a private clipboard
 //    sound     play tones and measure them
+//    card      create a memory card, attach it and store a number on it
+//    cardagain  expects the number on the card, then removes the card
 //    badskin   change to "missing.kml" next to the open skin, which must fail
 //    norom     expects an alert that names the missing ROM and where to put it
 //    firststart  like "norom", but with the default skin; then adds the ROM,
@@ -1206,6 +1208,70 @@ static void RunBlank(void)
 }
 
 
+#pragma mark - Memory card
+
+extern LPBYTE pbyPort2;
+extern DWORD  dwPort2Size;
+
+static NSString *CardPath(void)
+{
+    return [NSHomeDirectory() stringByAppendingPathComponent: @"My cärd 1.bin"];
+}
+
+static BOOL WaitForCard(DWORD size)
+{
+    return WaitUntil(^BOOL{ return size == (pbyPort2 ? dwPort2Size : 0); });
+}
+
+static void RunCard(void)
+{
+    static const MatrixKey eval = {6, 8};
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    Paste(@"\u00AB 7 'B' STO \u00BB");
+    Tap(eval);
+    WaitUntilIdle();
+    __block BOOL created = NO;
+    RunInEventLoop(^{
+        CalcPrefController *settings = [[[CalcPrefController alloc] init] autorelease];
+        created = NewPort2(CardPath(), 128) && IsPort2File(CardPath()) && !IsPort2File([[NSBundle mainBundle] executablePath]);
+        [settings setPort2Writeable: YES];
+        [settings setPort2Filename: CardPath()];
+        created = created && [[[settings Port2Filename] precomposedStringWithCanonicalMapping] isEqualToString: [CardPath() precomposedStringWithCanonicalMapping]];
+    });
+    Check(created, @"create a card", @"the file or the setting is wrong");
+    if (!Check(WaitForCard(128), @"attach the card", [NSString stringWithFormat: @"%u KB", dwPort2Size]))
+        return;
+    // A key press makes the calculator notice the card and restart.
+    WaitUntilIdle();
+    Tap(kKeyOn);
+    WaitUntilIdle();
+    Paste(@"\u00AB PINIT 42 :2:A STO B :2:A RCL \u00BB");
+    Tap(eval);
+    Check(WaitForStack(42, 7), @"store on the card, variables are kept", StackDescription());
+    QuitApp();
+}
+
+static void RunCardAgain(void)
+{
+    static const MatrixKey eval = {6, 8};
+    if (!CheckOpened())
+        return;
+    Check(WaitForCard(128), @"card after a restart", @"it is not attached");
+    Check(WaitForStack(42, 7), @"stack after a restart with a card", StackDescription());
+    Paste(@"\u00AB :2:A RCL 1 + \u00BB");
+    Tap(eval);
+    Check(WaitForStack(43, 42), @"read from the card", StackDescription());
+    RunInEventLoop(^{ [[[[CalcPrefController alloc] init] autorelease] setPort2Filename: nil]; });
+    Check(WaitForCard(0), @"remove the card", @"it is still attached");
+    WaitUntilIdle();
+    Tap(kKeyOn);
+    WaitUntilIdle();
+    CheckInput(@"after removing the card:");
+}
+
+
 #pragma mark - Startup
 
 @interface SelfTest : NSObject
@@ -1275,6 +1341,9 @@ static void RunBlank(void)
         method_setImplementation(note, imp_implementationWithBlock(^(NSDocumentController *controller, NSDocument *document) {}));
     }
     [self interceptAlerts];
+    if ([[self scenario] isEqualToString: @"card"])
+        for (NSString *setting in @[@"Port2Filename", @"Port2Writeable"])
+            [[NSUserDefaults standardUserDefaults] removeObjectForKey: setting];
 }
 
 + (void)launched:(NSNotification *)notification
@@ -1339,6 +1408,10 @@ static void RunBlank(void)
             RunClipboard();
         else if ([scenario isEqualToString: @"sound"])
             RunSound();
+        else if ([scenario isEqualToString: @"card"])
+            RunCard();
+        else if ([scenario isEqualToString: @"cardagain"])
+            RunCardAgain();
         else if ([scenario isEqualToString: @"badskin"])
             RunBadSkin();
         else if ([scenario isEqualToString: @"norom"])

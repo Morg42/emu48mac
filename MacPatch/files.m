@@ -402,10 +402,16 @@ BOOL CrcPort2(WORD *pwCrc)					// calculate fingerprint of port2
 	return YES;
 }
 
+// A card has 32, 128, 256, 512, 1024, 2048 or 4096 KB, with two bytes for each.
+static BOOL IsPort2Size(unsigned long long size)
+{
+    return size != 0 && (size & (size - 1)) == 0 && (size & ~0xFD0000ULL) == 0;
+}
+
 BOOL MapPort2(LPCTSTR szFilename)
 {
     struct stat statInfo;
-	DWORD dwFileSizeLo,dwFileSizeHi,dwCount;
+	DWORD dwFileSizeLo;
 
 	if (pbyPort2 != NULL)
         return FALSE;
@@ -451,14 +457,7 @@ BOOL MapPort2(LPCTSTR szFilename)
 	}
 	dwFileSizeLo = (unsigned int)statInfo.st_size;
 
-	// count number of set bits
-	for (dwCount = 0, dwFileSizeHi = dwFileSizeLo; dwFileSizeHi != 0;dwFileSizeHi >>= 1)
-	{
-		if ((dwFileSizeHi & 0x1) != 0) ++dwCount;
-	}
-
-	// size not 32, 128, 256, 512, 1024, 2048 or 4096 KB
-	if (dwCount != 1 || (dwFileSizeLo & 0xFF02FFFF) != 0)
+	if (!IsPort2Size(statInfo.st_size))
 	{
 		close(hPort2File);
 		hPort2File = 0;
@@ -503,20 +502,20 @@ void UnmapPort2()
 }
 
 // Uses code from Christoph Giesselink's mkshared utility
+// Creates an empty memory card; one nibble takes one byte.
 BOOL NewPort2(NSString *filename, int numBlocks)
 {
-    BOOL result = NO;
-    int hFile = -1;
-    hFile = open([filename UTF8String], O_RDWR|O_CREAT|O_TRUNC, S_IRUSR | S_IWUSR);
-    if (-1 != hFile)
-    {
-        unsigned char *buf = calloc(2048, 1);
-        while (numBlocks--) write(hFile, buf, 2048);
-        free(buf);
-        close(hFile);
-        result = YES;
-    }
+    NSError *error = nil;
+    const BOOL result = [[NSMutableData dataWithLength: numBlocks * 2048] writeToFile:filename options:NSDataWritingAtomic error:&error];
+    if (!result)
+        NSLog(@"%@", error);
     return result;
+}
+
+BOOL IsPort2File(NSString *filename)
+{
+    NSData *data = [NSData dataWithContentsOfFile:filename options:NSDataReadingMappedAlways error:NULL];
+    return IsPort2Size([data length]) && !IsPacked([data bytes], [data length]);
 }
 
 

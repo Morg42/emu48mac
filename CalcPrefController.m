@@ -305,13 +305,18 @@ USERDEFAULTS_ACCESSOR_INT(WaveBeep)
 
 - (NSString *)Port2Filename
 {
-    NSURL * url = [[NSUserDefaults standardUserDefaults] URLForKey:@"Port2Filename"];
-    return [url path];
+    if (0 == [[[NSUserDefaults standardUserDefaults] stringForKey: @"Port2Filename"] length]
+        && nil == [[NSUserDefaults standardUserDefaults] dataForKey: @"Port2Filename"])
+        return nil;
+    return [[[NSUserDefaults standardUserDefaults] URLForKey: @"Port2Filename"] path];
 }
+// Path of the card in port 2; without one the card is removed.
 - (void)setPort2Filename:(NSString *)value
 {
-    NSURL * url = [NSURL URLWithString:value];
-    [[NSUserDefaults standardUserDefaults] setURL:url forKey:@"Port2Filename"];
+    if ([value length] > 0)
+        [[NSUserDefaults standardUserDefaults] setURL:[NSURL fileURLWithPath: value] forKey:@"Port2Filename"];
+    else
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey: @"Port2Filename"];
     [self refreshPort2WithFilename: value];
 }
 
@@ -329,13 +334,18 @@ USERDEFAULTS_ACCESSOR_INT(WaveBeep)
 
 - (void)refreshPort2WithFilename:(NSString *)aFilename
 {
+    // The card is attached when a calculator is opened.
+    if (![[CalcBackend sharedBackend] isRunning])
+        return;
+
     UINT nOldState = SwitchToState(SM_INVALID);
     
     UnmapPort2();				// unmap port2
 
     if (cCurrentRomType)		// ROM defined
     {
-        MapPort2([aFilename UTF8String]);
+        if ([aFilename length] > 0)
+            MapPort2([aFilename UTF8String]);
 
         // port2 changed and card detection enabled
         if (   (Chipset.wPort2Crc != wPort2Crc)

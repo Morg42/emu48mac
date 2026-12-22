@@ -66,12 +66,14 @@ enum {
 - (BOOL)Port1Writeable;
 - (BOOL)Port2IsShared;
 - (NSString *)Port2Filename;
+- (BOOL)Port2Writeable;
 - (BOOL)Port1Enabled;
 - (BOOL)Port2Enabled;
 - (void)setPort1Plugged:(BOOL)value;
 - (void)setPort1Writeable:(BOOL)value;
 - (void)setPort2IsShared:(BOOL)value;
 - (void)setPort2Filename:(NSString *)value;
+- (void)setPort2Writeable:(BOOL)value;
 - (void)setPort1Enabled:(BOOL)value;
 - (void)setPort2Enabled:(BOOL)value;
 
