@@ -4,12 +4,14 @@
 Every skin in Calculators/ is tested; there is no list to maintain. It needs
 the calculator's ROM in that folder, see Calculators/README.md. The test
 build has its own bundle id and each run its own home folder, so the installed
-app, its preferences and saved calculators are not touched. Its windows are
-invisible and it does not appear in the Dock.
+app, its preferences and saved calculators are not touched. It runs in the
+background: silent, with invisible windows, without a Dock icon or the focus.
 """
 
 import argparse
+import fcntl
 import os
+import plistlib
 import random
 import shutil
 import signal
@@ -28,7 +30,12 @@ from xcode import ROOT, app_path, build  # noqa: E402
 
 DERIVED_DATA = Path.home() / "Library/Caches/emu48-selftest"
 APP = app_path(DERIVED_DATA)
-TEST_BUILD = ("PRODUCT_BUNDLE_IDENTIFIER=com.dw.emu48.selftest", "GCC_PREPROCESSOR_DEFINITIONS=EMU48_SELFTEST=1")
+INFO_PLIST = DERIVED_DATA / "SelfTest-Info.plist"
+TEST_BUILD = (
+    f"INFOPLIST_FILE={INFO_PLIST}",
+    "PRODUCT_BUNDLE_IDENTIFIER=com.dw.emu48.selftest",
+    "GCC_PREPROCESSOR_DEFINITIONS=EMU48_SELFTEST=1",
+)
 RUN_TIMEOUT = 90
 PARALLEL_RUNS = 8
 STALL_SECONDS = 0.08
@@ -186,6 +193,13 @@ def check_app_unchanged() -> Result:
     return Result("app bundle", ["PASS unchanged" if verify.returncode == 0 else f"FAIL unchanged: {detail}"])
 
 
+def build_app() -> None:
+    """Build the test app, marked as one that macOS never makes the active app."""
+    info = plistlib.loads((ROOT / "macosx/Info.plist").read_bytes())
+    INFO_PLIST.write_bytes(plistlib.dumps(info | {"LSBackgroundOnly": True}))
+    build(DERIVED_DATA, *TEST_BUILD)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("-v", "--verbose", action="store_true", help="also list passed checks")
@@ -194,8 +208,14 @@ def main() -> int:
 
     if not ROM.exists():
         sys.exit(f"{ROM} is missing, see {SKINS / 'README.md'}")
+    DERIVED_DATA.mkdir(parents=True, exist_ok=True)
+    lock = open(DERIVED_DATA / "selftest.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("another self test is running")
     if not args.no_build:
-        build(DERIVED_DATA, *TEST_BUILD)
+        build_app()
     with ThreadPoolExecutor(PARALLEL_RUNS) as pool:
         results = list(pool.map(run_case, cases()))
     results.append(check_app_unchanged())

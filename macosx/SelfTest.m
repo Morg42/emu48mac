@@ -81,6 +81,7 @@ static unsigned short MacKeyCodeForDigit(unichar digit)
 
 static int gFailures = 0;
 static NSString * volatile gExpectedAlert;     // only set by "norom"
+static volatile int gTones = 0;
 
 static BOOL Check(BOOL ok, NSString *name, NSString *detail)
 {
@@ -313,15 +314,23 @@ static void CheckClock(void)
     Check(fabs(seconds - local) < 2, @"clock", [NSString stringWithFormat: @"off by %.1f s", seconds - local]);
 }
 
+// The test must not disturb whoever uses the Mac meanwhile.
+static BOOL CheckInvisible(void)
+{
+    __block NSString *visible = nil;
+    RunInEventLoop(^{
+        for (NSWindow *window in [NSApp windows])
+            if ([window isVisible] && ([window alphaValue] > 0 || [window isKeyWindow]))
+                visible = [[window description] copy];
+    });
+    return Check(nil == visible, @"windows stay invisible", visible);
+}
+
 static BOOL CheckOpened(void)
 {
     BOOL ok = WaitUntil(^BOOL{ return [Backend() isRunning] && nil != [[Backend() calcView] window]; });
-    RunInEventLoop(^{
-        NSWindow *window = [[Backend() calcView] window];
-        [window setAlphaValue: 0];
-        [window setIgnoresMouseEvents: YES];
-    });
     return Check(ok, @"open", @"no running calculator")
+        && CheckInvisible()
         && Check(WaitUntilIdle(), @"boot", [@"calculator does not become idle: " stringByAppendingString: EngineDescription()])
         && CheckSingleCalculator(@"one calculator");
 }
@@ -428,6 +437,7 @@ static void RunSession(void)
         return;
     RunInEventLoop(^{ skin = [[Backend() selfTestKmlName] copy]; });
     DeclineMemoryRecovery();
+    Check(gTones > 0, @"beep after clearing the memory", @"the calculator played no tone");
     CheckClock();
     CheckDisplay(skin);
     CheckInput(skin);
@@ -438,6 +448,7 @@ static void RunSession(void)
         [[Backend() debugModel] pause];
     });
     [NSThread sleepForTimeInterval: 0.5];
+    CheckInvisible();
     CheckClose(@"close with paused debugger");
 }
 
@@ -718,15 +729,40 @@ static void RunBlank(void)
     }));
 }
 
+// Counts tones instead of playing them, creates all windows invisible and never
+// takes the focus. The test build is also marked LSBackgroundOnly.
++ (void)stayInBackground
+{
+    method_setImplementation(class_getInstanceMethod([CalcBackend class], @selector(playToneWithFrequency:duration:)),
+                             imp_implementationWithBlock(^(CalcBackend *backend, DWORD frequency, DWORD duration) { ++gTones; }));
+
+    typedef id (*Initializer)(id, SEL, NSRect, NSWindowStyleMask, NSBackingStoreType, BOOL);
+    SEL selector = @selector(initWithContentRect:styleMask:backing:defer:);
+    Method method = class_getInstanceMethod([NSWindow class], selector);
+    Initializer original = (Initializer)method_getImplementation(method);
+    method_setImplementation(method, imp_implementationWithBlock(^id(NSWindow *window, NSRect rect, NSWindowStyleMask style, NSBackingStoreType backing, BOOL defer) {
+        window = original(window, selector, rect, style, backing, defer);
+        [window setAlphaValue: 0];
+        [window setIgnoresMouseEvents: YES];
+        return window;
+    }));
+    for (Class windowClass in @[[NSWindow class], [NSPanel class]])
+        class_replaceMethod(windowClass, @selector(canBecomeKeyWindow), imp_implementationWithBlock(^BOOL(NSWindow *window) { return NO; }), "B@:");
+
+    [[NSNotificationCenter defaultCenter] addObserverForName:NSApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *notification) {
+        Check(NO, @"stays in the background", @"the test app became active");
+    }];
+}
+
 + (void)launching:(NSNotification *)notification
 {
+    [self stayInBackground];
     if ([[[NSProcessInfo processInfo] environment] objectForKey: @"EMU48_SELFTEST_FORGET"])
     {
         Method note = class_getInstanceMethod([CalcDocumentController class], @selector(noteNewRecentDocument:));
         method_setImplementation(note, imp_implementationWithBlock(^(NSDocumentController *controller, NSDocument *document) {}));
     }
     [self interceptAlerts];
-    [NSApp setActivationPolicy: NSApplicationActivationPolicyAccessory];
 }
 
 + (void)launched:(NSNotification *)notification
