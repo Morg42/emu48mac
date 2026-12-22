@@ -27,6 +27,64 @@ extern UINT    nState;
 extern UINT    nNextState;
 
 
+// Holding the emulated cpu: the main thread asks, the emulation thread stops at
+// the next point between two instructions. Timers and clock are not touched.
+static pthread_mutex_t gRestLock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t  gRestChanged = PTHREAD_COND_INITIALIZER;
+static BOOL gHeld = NO;             // the main thread wants the cpu at rest
+static BOOL gAtRest = NO;           // the emulation thread executes nothing
+
+static VOID SetAtRest(BOOL atRest)
+{
+    pthread_mutex_lock(&gRestLock);
+    while (!atRest && gHeld)
+        pthread_cond_wait(&gRestChanged, &gRestLock);
+    gAtRest = atRest;
+    pthread_mutex_unlock(&gRestLock);
+}
+
+// Emulation thread: waits for an event and, if held, for ReleaseCpu().
+VOID WaitAtRest(HANDLE hEvent)
+{
+    SetAtRest(YES);
+    WaitForSingleObject(hEvent, INFINITE);
+    SetAtRest(NO);
+}
+
+// Emulation thread: gives HoldCpu() the opportunity to stop it here.
+VOID RestWhileHeld(VOID)
+{
+    SetAtRest(YES);
+    SetAtRest(NO);
+}
+
+// Main thread: returns once the cpu stands still. The emulation thread may need
+// the main thread to get there, so this keeps the run loop going.
+VOID HoldCpu(VOID)
+{
+    BOOL atRest = NO;
+    while (!atRest)
+    {
+        pthread_mutex_lock(&gRestLock);
+        gHeld = YES;
+        atRest = gAtRest;
+        pthread_mutex_unlock(&gRestLock);
+        if (!atRest)
+        {
+            bInterrupt = TRUE;      // leave the opcode loop
+            Sleep(0);
+        }
+    }
+}
+
+VOID ReleaseCpu(VOID)
+{
+    pthread_mutex_lock(&gRestLock);
+    gHeld = NO;
+    pthread_cond_broadcast(&gRestChanged);
+    pthread_mutex_unlock(&gRestLock);
+}
+
 @implementation CalcEngine
 
 - (id) init
@@ -68,7 +126,9 @@ extern UINT    nNextState;
 - (void) main
 {
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    SetAtRest(NO);
     WorkerThread(nil);
+    SetAtRest(YES);
 //    if (pbyRom)
 //    {
 //        munmap(pbyRom, dwRomSize);

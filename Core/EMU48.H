@@ -207,6 +207,10 @@ extern VOID    SetSpeed(BOOL bAdjust);
 extern VOID    UpdateKdnBit(VOID);
 extern BOOL    WaitForSleepState(VOID);
 extern UINT    SwitchToState(UINT nNewState);
+extern VOID    WaitAtRest(HANDLE hEvent);
+extern VOID    RestWhileHeld(VOID);
+extern VOID    HoldCpu(VOID);
+extern VOID    ReleaseCpu(VOID);
 extern UINT    WorkerThread(LPVOID pParam);
 
 // Fetch.c

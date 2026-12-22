@@ -71,6 +71,8 @@ static DWORD dwOldCyc;						// cpu cycles at last event
 static DWORD dwSpeedRef;					// timer value at last event
 static DWORD dwTickRef;						// sample timer ticks
 
+static BOOL  bClockDue = FALSE;				// HP48 clock has to be set
+
 #include "Ops.h"
 
 // save last instruction in circular instruction buffer
@@ -220,7 +222,7 @@ static __inline VOID Debugger(VOID)			// debugger part
 
 		// redraw debugger window and stop
 		NotifyDebugger(nDbgRplBreak);
-		WaitForSingleObject(hEventDebug,INFINITE);
+		WaitAtRest(hEventDebug);
 
 		StartTimers();						// continue timers
 
@@ -412,6 +414,18 @@ BOOL WaitForSleepState(VOID)				// wait for cpu SHUTDN then sleep state
 	return SM_SLEEP != nNextState;			// state not changed, emulator was busy
 }
 
+// Sets the HP48 clock if this is due and the cpu sleeps. A running cpu may be
+// updating the clock itself, and time and checksum would not match any more.
+static VOID SetDueClock(VOID)
+{
+	if (bClockDue && Chipset.Shutdn)
+	{
+		SetHP48Time();						// update HP48 time & date
+		bClockDue = FALSE;
+	}
+	return;
+}
+
 UINT SwitchToState(UINT nNewState)
 {
 	UINT nOldState = nState;
@@ -529,7 +543,7 @@ loop:
 		CommClose();						// close COM port
 		bCommInit = FALSE;					// COM port not open
 		nState = SM_INVALID;				// in invalid state
-		WaitForSingleObject(hEventShutdn,INFINITE);
+		WaitAtRest(hEventShutdn);
 		if (nNextState == SM_RETURN)		// go into return state
 		{
 			nState = SM_RETURN;				// in return state
@@ -576,7 +590,8 @@ loop:
 			dwOldCyc = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
 			QueryPerformanceCounter(&lDummyInt);
 			dwSpeedRef = lDummyInt.LowPart;
-			SetHP48Time();					// update HP48 time & date
+			bClockDue = TRUE;
+			SetDueClock();
 			StartTimers();
 			// start display counter/update engine
 			StartDisplay((BYTE)(((Chipset.IORam[LINECOUNT+1]<<4)|Chipset.IORam[LINECOUNT])&0x3F));
@@ -603,12 +618,14 @@ loop:
 			AdjustSpeed();					// adjust emulation speed
 		}
 		bInterrupt = FALSE;					// be sure to reenter opcode loop
+		RestWhileHeld();
 
 		// enter SHUTDN handler only in RUN mode
 		if (Chipset.Shutdn && !(nDbgState == DBG_STEPINTO || nDbgState == DBG_STEPOVER))
 		{
+			SetDueClock();
 			if (!Chipset.SoftInt)			// ignore SHUTDN on interrupt request
-				WaitForSingleObject(hEventShutdn,INFINITE);
+				WaitAtRest(hEventShutdn);
 			else
 				Chipset.bShutdnWake = TRUE;	// waked by interrupt
 
@@ -641,7 +658,7 @@ loop:
 	while (nNextState == SM_SLEEP)			// go into sleep state
 	{
 		nState = SM_SLEEP;					// in sleep state
-		WaitForSingleObject(hEventShutdn,INFINITE);
+		WaitAtRest(hEventShutdn);
 	}
 	goto loop;
 	UNREFERENCED_PARAMETER(pParam);

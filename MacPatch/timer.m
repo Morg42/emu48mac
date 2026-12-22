@@ -429,7 +429,9 @@ VOID SetT1(BYTE byValue)
 #endif
     ticks *= 8192;
     ticks += UNIX_0_TIME;					// add offset ticks from year 0
-    ticks += Chipset.t2;					// add actual timer2 value
+    EnterCriticalSection(&csT2Lock);
+    ticks += [self CalcT2];					// add actual timer2 value
+    LeaveCriticalSection(&csT2Lock);
 
     calctime = ticks;						// save for calc. timeout
     calctime += OFF_TIME;					// add 10 min for auto off
