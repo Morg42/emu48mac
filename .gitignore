@@ -1,4 +1,5 @@
 __pycache__/
+/dist/
 .DS_Store
 
 # Xcode's per-user files

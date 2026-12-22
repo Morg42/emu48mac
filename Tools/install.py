@@ -8,13 +8,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-from xcode import LSREGISTER, ROOT, build
+from xcode import LSREGISTER, ROOT, UNIVERSAL_BUILD, build
 
 DERIVED_DATA = Path.home() / "Library/Caches/emu48-build"
 BUNDLE_ID = "com.dw.emu48"
 ICON = ROOT / "Icons/EM48.icns"
 ROM = ROOT / "Calculators/ROM.48G"
-UNIVERSAL_BUILD = ("ARCHS=arm64 x86_64", "ONLY_ACTIVE_ARCH=NO")
 SET_ICON = """
 ObjC.import("AppKit");
 function run([icon, app]) {
