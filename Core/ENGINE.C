@@ -14,7 +14,6 @@
 #include "io.h"
 #include "debugger.h"
 #if TARGET_OS_MAC
-#include <mach/mach_time.h>
 #include <sys/select.h>
 #endif
 
@@ -299,11 +298,8 @@ static __inline VOID AdjustSpeed(VOID)		// adjust emulation speed
                 dwTicks = lAct.LowPart - dwSpeedRef;
                 if (dwTicks < dwTickRef)
                 {
-                    static struct mach_timebase_info timebase;
-                    if (0 == timebase.denom)
-                        mach_timebase_info(&timebase);
                     tv.tv_sec = 0;
-                    tv.tv_usec = dwTickRef - (dwTicks * timebase.numer/timebase.denom * 0.001);
+                    tv.tv_usec = dwTickRef - dwTicks;
                     select(0,0,0,0, &tv);
                 }
 #else

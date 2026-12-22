@@ -8,7 +8,6 @@
  */
 
 #import "MacWinAPIPatch.h"
-#import <mach/mach_time.h>
 #import <fcntl.h>
 
 HANDLE hWnd;
@@ -295,19 +294,17 @@ int MessageBox(HANDLE h, LPCTSTR szMessage, LPCTSTR title, int flags)
     return result;
 }
 
+// Ticks per second of QueryPerformanceCounter(): microseconds.
 BOOL QueryPerformanceFrequency(PLARGE_INTEGER l)
 {
-    static struct mach_timebase_info timebase = { 0, 0 };
-    if (0 == timebase.denom)
-        mach_timebase_info(&timebase);
-//    l->LowPart  = 1e9 * timebase.denom / timebase.numer;
-    l->QuadPart=1000000;
-	return TRUE;
+    l->QuadPart = 1000000;
+    return TRUE;
 }
 
+// Monotonic microseconds, independent of the CPU's mach timebase.
 BOOL QueryPerformanceCounter(PLARGE_INTEGER l)
 {
-    l->QuadPart = mach_absolute_time() / 1000;
+    l->QuadPart = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1000;
     return TRUE;
 }
 
@@ -409,16 +406,25 @@ DWORD WaitForSingleObject(HANDLE eventId, int timeout)
     return result;
 }
 
+// Suspends the calling thread for ms milliseconds. The main thread keeps servicing its run loop.
 void Sleep(int ms)
 {
-    // Win32 Sleep() genuinely blocks the calling thread; it does not pump
-    // messages. The previous implementation ran the current run loop
-    // instead, which on the main thread (e.g. inside KeyboardEvent's 50ms
-    // post-keypress debounce, called synchronously from PressButton:/
-    // ReleaseButton:) let new mouse/key events dispatch reentrantly mid-
-    // sleep -- rapid keypresses could interleave with an in-flight one
-    // instead of queuing, producing dropped/delayed input.
-    [NSThread sleepForTimeInterval: (ms / 1000.0)];
+    if (![NSThread isMainThread])
+    {
+        [NSThread sleepForTimeInterval: (ms / 1000.0)];
+        return;
+    }
+
+    // The emulation thread blocks on main-thread calls, so blocking here would stall or deadlock it.
+    @autoreleasepool
+    {
+        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow: (ms / 1000.0)];
+        do
+        {
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:deadline];
+        }
+        while ([deadline timeIntervalSinceNow] > 0);
+    }
 }
 
 
