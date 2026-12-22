@@ -125,6 +125,14 @@ VOID UpdateWindowStatus(VOID){}
     return NO;
 }
 
+// AppKit doesn't ask for an untitled file when it has saved window state to
+// restore, for example of the debugger window.
+- (void)applicationDidFinishLaunching:(NSNotification *)aNotification
+{
+    if (0 == [[[NSDocumentController sharedDocumentController] documents] count])
+        [self applicationOpenUntitledFile: NSApp];
+}
+
 - (void)applicationDidBecomeActive:(NSNotification *)aNotification
 {
     [[[self prefController] prefModel] performSelector:@selector(refreshCalculators:) withObject:nil afterDelay:0.0];
