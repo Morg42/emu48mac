@@ -60,22 +60,21 @@ def sign(app: Path, timestamp: bool) -> None:
 
 def package(app: Path, archive: Path) -> None:
     """Zip the app the way the Finder does."""
-    archive.unlink(missing_ok=True)
     run("ditto", "-c", "-k", "--keepParent", app, archive)
 
 
-def notarize(app: Path, archive: Path, profile: str) -> None:
-    """Have Apple check the packaged app, attach the ticket to the app and package it again."""
+def notarize(app: Path, folder: Path, profile: str) -> None:
+    """Have Apple check the app and attach the ticket to it; folder is for temporary files."""
+    archive = folder / "submission.zip"
+    package(app, archive)
     result = json.loads(run(
         "xcrun", "notarytool", "submit", archive, "--keychain-profile", profile, "--wait", "--output-format", "json"
     ))
     if result["status"] != "Accepted":
         log = run("xcrun", "notarytool", "log", result["id"], "--keychain-profile", profile)
-        archive.unlink()
         sys.exit(f"Apple did not accept the app: {result['status']}\n{log}")
     run("xcrun", "stapler", "staple", app)
     run("spctl", "--assess", "--type", "execute", app)
-    package(app, archive)
 
 
 def main() -> None:
@@ -91,9 +90,10 @@ def main() -> None:
         version = plistlib.loads((app / "Contents/Info.plist").read_bytes())["CFBundleShortVersionString"]
         DIST.mkdir(exist_ok=True)
         archive = DIST / f"Emu48-{version}{'' if profile else '-not-notarized'}.zip"
-        package(app, archive)
+        archive.unlink(missing_ok=True)
         if profile:
-            notarize(app, archive, profile)
+            notarize(app, folder, profile)
+        package(app, archive)
     print(f"created {archive}")
 
 
