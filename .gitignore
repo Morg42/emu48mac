@@ -1,1 +1,9 @@
 __pycache__/
+.DS_Store
+
+# Xcode's per-user files
+xcuserdata/
+*.xcodeproj/project.xcworkspace/
+
+# Copyrighted by HP, see Calculators/README.md
+Calculators/*.48G
