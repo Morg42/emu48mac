@@ -89,7 +89,7 @@ JEMAC skin.
 
 # Changelog
 
-## 1.47.5 (not released yet)
+## 1.47.5 (2026-12-23)
 
 * Paste programs, lists, arrays and expressions as objects instead of text, also in
   the notation with `\<< \>>`. Text files can be dropped on the calculator, too.
