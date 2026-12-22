@@ -10,9 +10,13 @@
 #import "EMU48.H"
 #import "IO.H"
 #import "stack.h"
+#import "hptext.h"
 
 #define fnRadix		51			// fraction mark
+#define fnUserMode	62			// user keys active
 #define fnApprox	105			// exact / approx. mode (HP49G)
+
+#define OBJTO		0x1CF7B		// command OBJ-> (HP48S/G)
 
 #define DOINT		0x02614		// Precision Integer (HP49G)
 #define DOREAL		0x02933		// Real
@@ -26,51 +30,6 @@ NSString *Emu48ObjectPBoardType = @"com.dw.emu48-stack";
 //#    Low level subroutines
 //#
 //################
-
-// The HP 48 uses ISO 8859-1 with own characters for the codes from 0x80 to 0x9F.
-static NSString * const HpCharacters[] = {
-    @"\u2220", @"x\u0304", @"\u2207", @"\u221A", @"\u222B", @"\u03A3", @"\u25B6", @"\u03C0",
-    @"\u2202", @"\u2264", @"\u2265", @"\u2260", @"\u03B1", @"\u2192", @"\u2190", @"\u2193",
-    @"\u2191", @"\u03B3", @"\u03B4", @"\u03B5", @"\u03B7", @"\u03B8", @"\u03BB", @"\u03C1",
-    @"\u03C3", @"\u03C4", @"\u03C9", @"\u0394", @"\u03A0", @"\u03A9", @"\u25A0", @"\u221E"
-};
-#define HP_CHARACTERS_START 0x80
-
-static NSString *StringFromHpText(const BYTE *text, NSUInteger length)
-{
-    NSMutableString *string = [NSMutableString stringWithCapacity: length];
-    NSUInteger i;
-    for (i = 0; i < length; ++i)
-    {
-        const UINT own = text[i] - HP_CHARACTERS_START;
-        if (own < ARRAYSIZEOF(HpCharacters))
-            [string appendString: HpCharacters[own]];
-        else
-            [string appendFormat: @"%C", (unichar)text[i]];
-    }
-    return string;
-}
-
-// Characters that the HP 48 does not have become question marks.
-static NSData *HpTextFromString(NSString *string)
-{
-    NSMutableString *text = [[[string precomposedStringWithCanonicalMapping] mutableCopy] autorelease];
-    NSUInteger i;
-    [text replaceOccurrencesOfString:@"\r\n" withString:@"\n" options:NSLiteralSearch range:NSMakeRange(0, [text length])];
-    [text replaceOccurrencesOfString:@"\u03B2" withString:@"\u00DF" options:NSLiteralSearch range:NSMakeRange(0, [text length])];
-    [text replaceOccurrencesOfString:@"\u03BC" withString:@"\u00B5" options:NSLiteralSearch range:NSMakeRange(0, [text length])];
-    for (i = 0; i < ARRAYSIZEOF(HpCharacters); ++i)
-        [text replaceOccurrencesOfString:HpCharacters[i] withString:[NSString stringWithFormat: @"%C", (unichar)(HP_CHARACTERS_START + i)]
-                                 options:NSLiteralSearch range:NSMakeRange(0, [text length])];
-
-    NSMutableData *data = [NSMutableData dataWithLength: [text length]];
-    for (i = 0; i < [text length]; ++i)
-    {
-        const unichar character = [text characterAtIndex: i];
-        ((LPBYTE)[data mutableBytes])[i] = character <= 0xFF ? (BYTE)character : '?';
-    }
-    return data;
-}
 
 //
 // check if cGroup character is thousands separator
@@ -890,6 +849,15 @@ error:
     NSString *errDesc   = nil;
     NSString *errReason = nil;
 
+	if ([objectRepresentation length] < 5 || memcmp([objectRepresentation bytes], "HPHP4", 5) != 0)
+	{
+		// no object file, so it is text in the Mac's or in the calculator's characters
+		NSString *str = [[[NSString alloc] initWithData:objectRepresentation encoding:NSUTF8StringEncoding] autorelease];
+		[self setStringRepresentation: str ?: StringFromHpText([objectRepresentation bytes], [objectRepresentation length])];
+		[self pasteStringRepresentation: outError];
+		return;
+	}
+
 	SuspendDebugger();						// suspend debugger
 	bDbgAutoStateCtrl = FALSE;				// disable automatic debugger state control
 
@@ -981,6 +949,8 @@ error:
 	Sleep(200);
 	KeyboardEvent(FALSE,0,0x8000);
 	while (Chipset.Shutdn == FALSE) Sleep(0);
+	bDbgAutoStateCtrl = TRUE;				// enable automatic debugger state control
+	ResumeDebugger();
     return;
 
 cancel:
@@ -994,6 +964,8 @@ cancel:
 {
 	BOOL bSuccess = NO;
     NSMutableData *text = [[HpTextFromString(stringRepresentation) mutableCopy] autorelease];
+    NSData *objectText = HpObjectTextFromString(stringRepresentation);
+    BOOL bConvert = NO;						// text becomes an object
     LPCTSTR lpstrClipdata;
     LPBYTE  lpbyData;
     [text increaseLengthBy: 1];				// terminating zero
@@ -1090,6 +1062,15 @@ cancel:
                 break;
             }
 
+            // the calculator converts the text itself, if its EVAL key has the usual meaning
+            bConvert = objectText && (cCurrentRomType == 'S' || cCurrentRomType == 'G') && !RPL_GetSystemFlag(fnUserMode);
+            if (bConvert)
+            {
+                [text setData: objectText];
+                [text increaseLengthBy: 1];
+                lpstrClipdata = [text bytes];
+            }
+
             // any other format
             {
                 DWORD dwSize = (unsigned int)lstrlen(lpstrClipdata);
@@ -1124,6 +1105,8 @@ cancel:
 
                         // push object to stack
                         RPL_Push(1,dwAddr);
+                        if (bConvert)
+                            RPL_Push(1,OBJTO);
                     }
                     HeapFree(hHeap,0,lpbyData);
                 }
@@ -1145,6 +1128,13 @@ cancel:
 
 	// wait for sleep mode
 	while(Chipset.Shutdn == FALSE) Sleep(0);
+
+	if (bConvert)							// evaluate the command OBJ->
+	{
+		KeyboardEvent(TRUE,6,8);
+		KeyboardEvent(FALSE,6,8);
+		while (Chipset.Shutdn == FALSE) Sleep(0);
+	}
 
 cancel:
 	bDbgAutoStateCtrl = TRUE;				// enable automatic debugger state control

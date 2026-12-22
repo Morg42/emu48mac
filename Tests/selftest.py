@@ -91,14 +91,15 @@ def add_own_skins(home: Path) -> None:
     An empty patch file next to them leaves the ROM's own beep routine in place.
 
     shared.kml uses the app's ROM, own.kml a packed one in the user's calculator
-    folder, the ROM of missing.kml does not exist and that of broken.kml is none.
+    folder and swapped.kml one packed the other way round. The ROM of missing.kml
+    does not exist and that of broken.kml is none.
     """
     folder = home / "skins"
     folder.mkdir()
     for name in ("JEMAC.BMP", "KEYBOARD.KMI"):
         shutil.copy(SKINS / name, folder)
     script = (SKINS / "JEMAC.KML").read_text("latin-1")
-    for skin, rom in (("shared", ROM.name), ("own", "OWN.48G"), ("missing", "MISSING.48G"), ("broken", "BROKEN.48G")):
+    for skin, rom in (("shared", ROM.name), ("own", "OWN.48G"), ("swapped", "SWAPPED.48G"), ("missing", "MISSING.48G"), ("broken", "BROKEN.48G")):
         (folder / f"{skin}.kml").write_text(script.replace(ROM.name, rom), "latin-1")
     (folder / "BEEP.48").write_text("; no patch\n")
     calculators = home / "Library/Application Support/Emu48/Calculators"
@@ -106,6 +107,7 @@ def add_own_skins(home: Path) -> None:
     nibbles = ROM.read_bytes()
     packed = bytes(low | high << 4 for low, high in zip(nibbles[::2], nibbles[1::2]))
     (calculators / "OWN.48G").write_bytes(packed)
+    (calculators / "SWAPPED.48G").write_bytes(bytes(byte << 4 & 0xF0 | byte >> 4 for byte in packed))
     (calculators / "BROKEN.48G").write_bytes(packed[:-1000])
 
 
@@ -132,6 +134,7 @@ def cases() -> list[Case]:
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
         Case("skins without a ROM", [
             Launch("badskin", "{home}/skins/shared.kml"), Launch("typing", "{home}/skins/own.kml"),
+            Launch("typing", "{home}/skins/swapped.kml"),
             Launch("norom", "{home}/skins/missing.kml"), Launch("badrom", "{home}/skins/broken.kml"),
         ], prepare=add_own_skins),
         Case("first start of a download", [Launch("firststart"), Launch("firststart")], app=APP_WITHOUT_ROM),

@@ -65,6 +65,10 @@
 #define DOREAL              0x02933
 #define DOCOMPLEX           0x02977
 #define DOSTRING            0x02A2C
+#define DOPROGRAM           0x02D9D
+#define DOLIST              0x02A74
+#define DOARRAY             0x029E8
+#define DOALGEBRAIC         0x02AB8
 #define TAP_HOLD            0.015       // shorter than a human click
 #define TAP_GAP             0.060
 #define TIMEOUT             8.0
@@ -752,6 +756,30 @@ static void RunSound(void)
 
 #pragma mark - Clipboard
 
+static DWORD PrologOnLevel1(void)
+{
+    __block DWORD prolog = 0;
+    WaitUntilIdle();
+    RunInEventLoop(^{ prolog = RPL_Depth() > 0 ? Read5(RPL_Pick(1)) : 0; });
+    return prolog;
+}
+
+// Drops a file with this content on the calculator.
+static DWORD Drop(NSData *content)
+{
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent: [[NSUUID UUID] UUIDString]];
+    [content writeToFile:path atomically:YES];
+    RunInEventLoop(^{
+        NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName];
+        [pasteboard declareTypes:@[NSFilenamesPboardType] owner:nil];
+        [pasteboard setPropertyList:@[path] forType:NSFilenamesPboardType];
+        [[[[CalcStack alloc] init] autorelease] pasteFromPasteboard: pasteboard];
+        [pasteboard releaseGlobally];
+    });
+    [[NSFileManager defaultManager] removeItemAtPath:path error:NULL];
+    return PrologOnLevel1();
+}
+
 // Pastes text and returns the prolog of the new object on level 1.
 static DWORD Paste(NSString *text)
 {
@@ -824,6 +852,39 @@ static void CheckSpecialCharacters(void)
     Check([copied isEqualToString: [text stringByAppendingString: @"?"]], @"copy special characters", copied);
 }
 
+static void CheckType(DWORD prolog, DWORD expected, NSString *name)
+{
+    Check(prolog == expected, name, [NSString stringWithFormat: @"object %05X instead of %05X", prolog, expected]);
+}
+
+static void CheckObjects(void)
+{
+    static const MatrixKey eval = {6, 8};
+    NSString *transfer = @"%%HP: T(3)A(D)F(.);\r\n\\<< 3 \\-> x\r\n  \\<< x SQ 1 + \\>>\r\n\\>>\r\n";
+    CheckType(Paste(@"\u00AB 1 2 + \u00BB"), DOPROGRAM, @"paste a program");
+    Tap(eval);
+    Check(WaitForStack(3, NAN), @"run the pasted program", StackDescription());
+    CheckType(Paste(transfer), DOPROGRAM, @"paste a program in transfer notation");
+    Tap(eval);
+    Check(WaitForStack(10, 3), @"run the program in transfer notation", StackDescription());
+    CheckType(Paste(@"{ 1 \"a}\" { 2 } }"), DOLIST, @"paste a list");
+    CheckType(Paste(@"[ 1 2 3 ]"), DOARRAY, @"paste an array");
+    CheckType(Paste(@"'X^2+1'"), DOALGEBRAIC, @"paste an expression");
+    CheckType(Paste(@"4 5 +"), DOSTRING, @"commands stay text");
+    CheckType(Paste(@"'X' 7 'Y'"), DOSTRING, @"several objects stay text");
+    CheckType(Paste(@"\u00AB 1 \u00BB EVAL \u00AB 2 \u00BB"), DOSTRING, @"commands between programs stay text");
+    CheckType(Paste(@"\u00AB 1 FOR \u00BB"), DOSTRING, @"a program with an error stays text");
+    CheckType(Drop([transfer dataUsingEncoding: NSUTF8StringEncoding]), DOPROGRAM, @"drop a text file");
+    CheckType(Drop([@"\u00AB \u221A \u00BB" dataUsingEncoding: NSUTF8StringEncoding]), DOPROGRAM, @"drop a UTF-8 text file");
+    CheckType(Drop([NSData dataWithBytes:"\xAB \x83 \xBB" length:5]), DOPROGRAM, @"drop a text file of the calculator");
+
+    __block NSData *object = nil;
+    RunInEventLoop(^{ object = [[[[[CalcStack alloc] initWithError: NULL] autorelease] objectRepresentation] copy]; });
+    Paste(@"0");
+    CheckType(Drop(object), DOPROGRAM, @"drop an object file");
+    [object release];
+}
+
 static void RunClipboard(void)
 {
     if (!CheckOpened())
@@ -840,6 +901,7 @@ static void RunClipboard(void)
     CheckPasteAndCopy(@"1.2.3", DOSTRING, @"1.2.3");
     CheckPasteAndCopy(@"HP 48GX", DOSTRING, @"HP 48GX");
     CheckSpecialCharacters();
+    CheckObjects();
     SetFractionMark(YES);
     CheckPasteAndCopy(@"3.5", DOREAL, @"3,5");
     CheckPasteAndCopy(@"(1,5;-2)", DOCOMPLEX, @"(1,5;-2)");

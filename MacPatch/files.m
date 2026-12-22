@@ -233,8 +233,24 @@ static BOOL IsPacked(const BYTE *data, size_t size)
     return NO;
 }
 
-// Replaces a mapped ROM that holds two nibbles per byte, the low one first, by
-// an unpacked copy. Leaves it alone if its size is not that of a ROM.
+// Whether a packed ROM of the HP 48 has the high nibble of each byte first. The
+// command OBJ-> starts with these nibbles at the same address in all versions.
+static BOOL IsSwapped(const BYTE *data, size_t size)
+{
+    static const BYTE start[] = {0xD, 9, 0xD, 2, 0, 0xE, 0xC, 0xE, 8, 1};
+    const size_t address = 0x1CF7B;
+    size_t i;
+    for (i = 0; i < ARRAYSIZEOF(start); ++i)
+    {
+        const size_t nibble = address + i;
+        if (nibble / 2 >= size || start[i] != ((nibble & 1) ? data[nibble / 2] & 0x0F : data[nibble / 2] >> 4))
+            return NO;
+    }
+    return YES;
+}
+
+// Replaces a mapped ROM that holds two nibbles per byte by an unpacked copy.
+// Leaves it alone if its size is not that of a ROM.
 static VOID UnpackRom(VOID)
 {
     size_t size = dwRomSize;
@@ -244,10 +260,11 @@ static VOID UnpackRom(VOID)
     LPBYTE unpacked = mmap(NULL, 2 * size, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANON, -1, 0);
     if (unpacked == MAP_FAILED)
         return;
+    const int swapped = IsSwapped(pbyRom, size);
     for (i = 0; i < size; ++i)
     {
-        unpacked[2 * i]     = pbyRom[i] & 0x0F;
-        unpacked[2 * i + 1] = pbyRom[i] >> 4;
+        unpacked[2 * i + swapped]  = pbyRom[i] & 0x0F;
+        unpacked[2 * i + !swapped] = pbyRom[i] >> 4;
     }
     munmap(pbyRom, size);
     pbyRom = unpacked;

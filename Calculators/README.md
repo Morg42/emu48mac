@@ -23,5 +23,5 @@ example read out from your HP 48GX. Name it `ROM.48G` and put it into either
 - this folder before you build, which puts it into the app. Git ignores it here.
   The self test needs it in this folder.
 
-The file may be packed (524,288 bytes) or unpacked (1,048,576 bytes, one nibble
-per byte).
+The file may be packed (524,288 bytes, in either nibble order) or unpacked
+(1,048,576 bytes, one nibble per byte).

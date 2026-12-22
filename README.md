@@ -47,6 +47,10 @@ You can also open `emu48.xcodeproj` in Xcode and run the scheme Emu48.
 - Emu48 saves the calculator every two minutes and when you quit, and reopens it
   at the next start. Saved calculators are in
   `~/Library/Application Support/Emu48/States/`.
+- To get programs and data into the calculator, paste them with Cmd-V or drop a
+  file on its display. Text such as `« 1 2 + »`, `{ 1 2 }` or `'X^2'` becomes that
+  object; programs may also be written as `\<< 1 2 + \>>`, as is common on the web.
+  Other text arrives as a string.
 - To add a skin made for Emu48, put its folder into
   `~/Library/Application Support/Emu48/Calculators/`. It can use the ROM and the
   sound patch of the skins that come with the app.
@@ -87,6 +91,9 @@ JEMAC skin.
 
 ## 1.47.5 (not released yet)
 
+* Paste programs, lists, arrays and expressions as objects instead of text, also in
+  the notation with `\<< \>>`. Text files can be dropped on the calculator, too.
+* Accept packed ROM files with the nibbles in the other order.
 * Play sound that programs make themselves, such as games. This emulates the beeper
   like Emu48 1.68.
 * Play beeps one after the other instead of cutting them off.

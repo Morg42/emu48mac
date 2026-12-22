@@ -11,6 +11,7 @@
 		CE162021106C2B3F00FC77C1 /* Calculators in Resources */ = {isa = PBXBuildFile; fileRef = CE16201F106C2B3F00FC77C1 /* Calculators */; };
 		CE1648CC0FCCE1E20059D4E9 /* DISASM.C in Sources */ = {isa = PBXBuildFile; fileRef = E588F46B05E34BE300D6B3EC /* DISASM.C */; };
 		CE4BF5381050ED7A00BE4206 /* CalcDebugPanelController.m in Sources */ = {isa = PBXBuildFile; fileRef = CE4BF5371050ED7A00BE4206 /* CalcDebugPanelController.m */; };
+		CE48AA062F00000100E48001 /* hptext.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA052F00000100E48001 /* hptext.m */; };
 		CE48AA042F00000100E48001 /* sound.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA032F00000100E48001 /* sound.m */; };
 		CE48AA022F00000100E48001 /* SelfTest.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA012F00000100E48001 /* SelfTest.m */; };
 		CE5CC4560F8C574700EFC5FE /* clear_log.tiff in Resources */ = {isa = PBXBuildFile; fileRef = CEBB14600F8ADB9F00F72D81 /* clear_log.tiff */; };
@@ -100,6 +101,7 @@
 		CE16201F106C2B3F00FC77C1 /* Calculators */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Calculators; sourceTree = "<group>"; };
 		CE4BF5361050ED7A00BE4206 /* CalcDebugPanelController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = CalcDebugPanelController.h; sourceTree = "<group>"; };
 		CE4BF5371050ED7A00BE4206 /* CalcDebugPanelController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CalcDebugPanelController.m; sourceTree = "<group>"; };
+		CE48AA052F00000100E48001 /* hptext.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = hptext.m; sourceTree = "<group>"; };
 		CE48AA032F00000100E48001 /* sound.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = sound.m; sourceTree = "<group>"; };
 		CE48AA012F00000100E48001 /* SelfTest.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SelfTest.m; sourceTree = "<group>"; };
 		CE5CC4630F8C577700EFC5FE /* settings.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = settings.icns; sourceTree = "<group>"; };
@@ -382,6 +384,7 @@
 				CEB8E6AD103F01A30023F4DB /* external.h */,
 				CEB8E6AE103F01A30023F4DB /* external.m */,
 				CE48AA032F00000100E48001 /* sound.m */,
+				CE48AA052F00000100E48001 /* hptext.m */,
 				CEB14C340F7C7090006F561E /* files.h */,
 				CEB14C330F7C7090006F561E /* files.m */,
 				E58D9CFB05EBD5CE009A845C /* kmlexec.m */,
@@ -557,6 +560,7 @@
 				CEC2CA6010669F2500FECD2D /* MixedButtonCell.m in Sources */,
 				CE48AA022F00000100E48001 /* SelfTest.m in Sources */,
 				CE48AA042F00000100E48001 /* sound.m in Sources */,
+				CE48AA062F00000100E48001 /* hptext.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
