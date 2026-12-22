@@ -98,22 +98,18 @@ extern CHIPSET Chipset;
     return self;
 }
 
-// Pushes the current pixel buffer to the backing layer. Cheap enough to call
-// unconditionally on every update -- the buffer is tiny (144x64px) -- and
-// sidesteps the drawRect:/clip-region issue described above entirely.
+// Shows the current pixel buffer on the backing layer, as a snapshot.
 //
-// Builds the CGImage directly from the live `lcd` pointer via a fresh
-// CGDataProvider every call, rather than going through NSImage/
-// NSBitmapImageRep's -CGImage(ForProposedRect:) accessors. Those are
-// documented to cache their rendered representation; since `lcd` is a raw
-// pointer into the bitmap rep's backing store that we mutate directly
-// (bypassing any of NSImage's own change-notification/invalidation), that
-// cache was never refreshed and every flush kept showing the buffer's state
-// from the very first call.
+// The layer keeps its image beyond this call and may outlive this view (skin
+// change), so the image owns a copy of the pixels instead of referencing lcd.
+// NSImage/NSBitmapImageRep's CGImage accessors are unsuitable: they cache, and
+// lcd is written through a raw pointer that never invalidates that cache.
 - (void)flushToLayer
 {
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
-    CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, lcd, LCD_ROW * SCREENHEIGHT * 4, NULL);
+    CFDataRef pixels = CFDataCreate(NULL, lcd, LCD_ROW * SCREENHEIGHT * 4);
+    CGDataProviderRef provider = CGDataProviderCreateWithCFData(pixels);
+    CFRelease(pixels);
     CGImageRef fullImage = CGImageCreate(LCD_ROW, SCREENHEIGHT, 8, 32, LCD_ROW * 4, colorSpace,
                                           kCGBitmapByteOrderDefault | kCGImageAlphaNoneSkipLast,
                                           provider, NULL, false, kCGRenderingIntentDefault);

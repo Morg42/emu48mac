@@ -717,16 +717,27 @@ NSDictionary *vkmap = NULL;
 @end
 
 
-// CpuReset() (Core/MOPS.C) calls UpdateContrast() synchronously during
-// document load, on the main thread, before the CPU emulation thread even
-// exists -- dispatch_sync to the main queue from the main thread deadlocks,
-// so route every call through here instead of dispatch_sync directly.
+// Runs block on the main thread and waits for it; callable from any thread.
+//
+// Uses the run loop rather than dispatch_sync: the main queue does not drain
+// while the main thread is inside one of its blocks, but a nested run loop
+// (see Sleep()) still services this.
 static void RunOnMainThreadSync(dispatch_block_t block)
 {
     if ([NSThread isMainThread])
+    {
         block();
-    else
-        dispatch_sync(dispatch_get_main_queue(), block);
+        return;
+    }
+
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
+        block();
+        dispatch_semaphore_signal(done);
+    });
+    CFRunLoopWakeUp(CFRunLoopGetMain());
+    dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+    dispatch_release(done);
 }
 
 // These bridge functions are called from the CPU emulation thread (see
