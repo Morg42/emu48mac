@@ -9,5 +9,10 @@
 
 int main(int argc, const char *argv[])
 {
+    @autoreleasepool
+    {
+        // The app reopens its calculator itself; with window state to restore, AppKit may not ask it to.
+        [[NSUserDefaults standardUserDefaults] registerDefaults: @{@"ApplePersistenceIgnoreState": @YES}];
+    }
     return NSApplicationMain(argc, argv);
 }

@@ -19,6 +19,8 @@
 //    restore  expects the stack left by "save"
 //    resumed  expects the stack left by "resume"
 //    blank    quit a new calculator without using it
+//    second   try to open another calculator, then quit
+//    closebutton  close with the window's button, which saves
 //
 
 #ifdef EMU48_SELFTEST
@@ -34,6 +36,7 @@
 #import "CalcPrefPanelController.h"
 #import "CalcView.h"
 #import "files.h"
+#import <objc/runtime.h>
 
 #define DOREAL              0x02933     // RPL prolog of a real number
 #define TAP_HOLD            0.015       // shorter than a human click
@@ -262,6 +265,13 @@ static void TapDigits(NSString *digits)
 
 #pragma mark - Checks
 
+static BOOL CheckSingleCalculator(NSString *name)
+{
+    __block NSUInteger count = 0;
+    RunInEventLoop(^{ count = [[[NSDocumentController sharedDocumentController] documents] count]; });
+    return Check(count == 1, name, [NSString stringWithFormat: @"%lu calculators are open", (unsigned long)count]);
+}
+
 static BOOL CheckOpened(void)
 {
     BOOL ok = WaitUntil(^BOOL{ return [Backend() isRunning] && nil != [[Backend() calcView] window]; });
@@ -270,7 +280,9 @@ static BOOL CheckOpened(void)
         [window setAlphaValue: 0];
         [window setIgnoresMouseEvents: YES];
     });
-    return Check(ok, @"open", @"no running calculator") && Check(WaitUntilIdle(), @"boot", @"calculator does not become idle");
+    return Check(ok, @"open", @"no running calculator")
+        && Check(WaitUntilIdle(), @"boot", @"calculator does not become idle")
+        && CheckSingleCalculator(@"one calculator");
 }
 
 static void DeclineMemoryRecovery(void)
@@ -452,6 +464,43 @@ static void RunResumed(void)
         Check(WaitForStack(5, 321654987), @"second restore keeps stack", StackDescription());
 }
 
+// The engine runs one calculator, so nothing may open another one next to it.
+static void RunSecond(void)
+{
+    __block BOOL answered = NO;
+    __block BOOL refused = NO;
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+
+    // AppKit may ask for this late, after restoring window state.
+    RunInEventLoop(^{ [(CalcAppController *)[NSApp delegate] applicationOpenUntitledFile: NSApp]; });
+    CheckSingleCalculator(@"late request for a calculator");
+
+    // As when double-clicking a file in the Finder.
+    RunInEventLoop(^{
+        NSString *skin = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent: @"Calculators/real48gx.kml"];
+        [[NSDocumentController sharedDocumentController] openDocumentWithContentsOfURL:[NSURL fileURLWithPath: skin] display:YES completionHandler:^(NSDocument *document, BOOL wasOpen, NSError *error) {
+            refused = nil == document && nil != error;
+            answered = YES;
+        }];
+    });
+    WaitUntil(^BOOL{ return answered; });
+    Check(refused, @"second calculator is refused", @"it was opened");
+    CheckSingleCalculator(@"still one calculator");
+    CheckInput(@"after refusal:");
+    QuitApp();
+}
+
+static void RunCloseButton(void)
+{
+    if (!CheckOpened())
+        return;
+    PostToEventLoop(^{ [[[Backend() calcView] window] performClose: nil]; });
+    Check(WaitUntil(^BOOL{ return ![Backend() isRunning] && 0 == [[[NSDocumentController sharedDocumentController] documents] count]; }),
+          @"close button", @"calculator does not close");
+}
+
 static void RunBlank(void)
 {
     if (!CheckOpened())
@@ -478,8 +527,19 @@ static void RunBlank(void)
     return [[[NSProcessInfo processInfo] environment] objectForKey: @"EMU48_SELFTEST_SCENARIO"];
 }
 
+// Alerts become failed checks: nobody is there to answer them.
++ (void)reportAlertsAsFailures
+{
+    Method show = class_getInstanceMethod([NSAlert class], @selector(runModal));
+    method_setImplementation(show, imp_implementationWithBlock(^NSModalResponse(NSAlert *alert) {
+        Check(NO, @"no alert", [NSString stringWithFormat: @"%@ %@", [alert messageText], [alert informativeText]]);
+        return NSAlertFirstButtonReturn;
+    }));
+}
+
 + (void)launching:(NSNotification *)notification
 {
+    [self reportAlertsAsFailures];
     [NSApp setActivationPolicy: NSApplicationActivationPolicyAccessory];
     if ([[self scenario] isEqualToString: @"save"])
     {
@@ -528,6 +588,10 @@ static void RunBlank(void)
             RunResume();
         else if ([scenario isEqualToString: @"resumed"])
             RunResumed();
+        else if ([scenario isEqualToString: @"second"])
+            RunSecond();
+        else if ([scenario isEqualToString: @"closebutton"])
+            RunCloseButton();
         else if ([scenario isEqualToString: @"blank"])
             RunBlank();
         else

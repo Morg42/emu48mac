@@ -10,6 +10,7 @@ invisible and it does not appear in the Dock.
 import argparse
 import os
 import random
+import shutil
 import signal
 import subprocess
 import sys
@@ -67,6 +68,7 @@ def build() -> None:
     env = dict(os.environ)
     if XCODE.exists():
         env.setdefault("DEVELOPER_DIR", str(XCODE))
+    shutil.rmtree(APP, ignore_errors=True)
     log = subprocess.run(
         [
             "xcodebuild", "-project", "emu48.xcodeproj", "-scheme", "Emu48",
@@ -99,7 +101,9 @@ def cases() -> list[Case]:
         # One case, because macOS keeps one list of recent documents per app.
         Case("save and restore", [
             Launch("save"), Launch("resume"), Launch("resumed"),
+            Launch("closebutton"), Launch("resumed"),
             Launch("blank", first), Launch("resumed", state),
+            Launch("second", first),
         ]),
     ]
 
@@ -154,6 +158,13 @@ def run_case(case: Case) -> Result:
     return Result(case.name, lines)
 
 
+def check_app_unchanged() -> Result:
+    """The app must not write into its own bundle, where the skins are."""
+    verify = subprocess.run(["codesign", "--verify", "--deep", str(APP)], capture_output=True, text=True)
+    detail = " ".join(verify.stderr.split())
+    return Result("app bundle", ["PASS unchanged" if verify.returncode == 0 else f"FAIL unchanged: {detail}"])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("-v", "--verbose", action="store_true", help="also list passed checks")
@@ -164,6 +175,7 @@ def main() -> int:
         build()
     with ThreadPoolExecutor(PARALLEL_RUNS) as pool:
         results = list(pool.map(run_case, cases()))
+    results.append(check_app_unchanged())
 
     for result in results:
         passed = len(result.lines) - len(result.failures)

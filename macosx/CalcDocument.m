@@ -435,24 +435,55 @@
     return [super typeForContentsOfURL:absoluteURL error:outError];
 }
 
+// The engine (CalcBackend) runs a single calculator; loading another one would
+// pull the ROM from under the open one. Returns nil if url may be opened.
+- (NSError *)errorForOpeningURL:(NSURL *)url
+{
+    if (0 == [[self documents] count] || nil != [self documentForURL: url])
+        return nil;
+    return [NSError errorWithDomain:[[NSBundle mainBundle] bundleIdentifier] code:-1 userInfo:@{
+        NSLocalizedDescriptionKey: NSLocalizedString(@"Only one calculator can be open at a time.",@""),
+        NSLocalizedFailureReasonErrorKey: NSLocalizedString(@"Another calculator is open.",@""),
+        NSLocalizedRecoverySuggestionErrorKey: NSLocalizedString(@"Close the open calculator first, then try again.",@"")}];
+}
+
+- (void)openDocumentWithContentsOfURL:(NSURL *)url display:(BOOL)displayDocument
+                    completionHandler:(void (^)(NSDocument *document, BOOL documentWasAlreadyOpen, NSError *error))completionHandler
+{
+    NSError *error = [self errorForOpeningURL: url];
+    if (error)
+        completionHandler(nil, NO, error);
+    else
+        [super openDocumentWithContentsOfURL:url display:displayDocument completionHandler:completionHandler];
+}
+
 - (id)openDocumentWithContentsOfURL:(NSURL *)absoluteURL display:(BOOL)displayDocument error:(NSError **)aOutError
 {
-    NSError *outError = nil;
+    NSError *outError = [self errorForOpeningURL: absoluteURL];
+    if (outError)
+    {
+        if (aOutError)
+            *aOutError = outError;
+        return nil;
+    }
     id doc = [super openDocumentWithContentsOfURL:absoluteURL display:displayDocument error:&outError];
     if (aOutError)
         *aOutError = outError;
 
-    if (doc)
-    {
-        NSString *type = [doc fileType];
-        if ([type isEqualToString: @"com.dw.emu48-kml"])
-        {
-            [doc setFileURL: nil];
-            [doc setFileModificationDate: nil];
-        }
-    }
-
     return doc;
+}
+
+// Every way of opening a file ends up here. A skin is only the template of a
+// new calculator: keeping its URL would make saving replace the skin file.
+- (NSDocument *)makeDocumentWithContentsOfURL:(NSURL *)url ofType:(NSString *)typeName error:(NSError **)outError
+{
+    NSDocument *document = [super makeDocumentWithContentsOfURL:url ofType:typeName error:outError];
+    if ([typeName isEqualToString: @"com.dw.emu48-kml"])
+    {
+        [document setFileURL: nil];
+        [document setFileModificationDate: nil];
+    }
+    return document;
 }
 
 
