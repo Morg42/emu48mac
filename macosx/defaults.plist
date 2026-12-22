@@ -11,9 +11,9 @@
 	<key>AlwaysOnTop</key>
 	<false/>
 	<key>AutoSaveOnExit</key>
-	<false/>
+	<true/>
 	<key>ReloadFiles</key>
-	<false/>
+	<true/>
 	<key>LoadObjectWarning</key>
 	<false/>
 	<key>AlwaysDisplayLog</key>

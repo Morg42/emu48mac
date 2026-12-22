@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,11 +31,10 @@ PARALLEL_RUNS = 4
 
 @dataclass
 class Launch:
-    """One start of the test app."""
+    """One start of the test app; without a document it opens what a user would see."""
 
     scenario: str
-    document: str | None
-    defaults: dict[str, str] = field(default_factory=dict)
+    document: str | None = None
 
 
 @dataclass
@@ -92,8 +91,10 @@ def cases() -> list[Case]:
         *(Case(skin.name, [Launch("session", bundled + skin.name)]) for skin in skins),
         Case("close", [Launch("close", first)]),
         Case("save and restore", [
-            Launch("save", first, {"AutoSaveOnExit": "YES"}),
-            Launch("restore", state),
+            Launch("save"), Launch("resume"), Launch("resumed"),
+        ]),
+        Case("new calculator keeps the saved one", [
+            Launch("save", first), Launch("blank", first), Launch("restore", state),
         ]),
     ]
 
@@ -103,8 +104,6 @@ def run_launch(launch: Launch, home: Path) -> list[str]:
     command = [str(APP / "Contents/MacOS/Emu48")]
     if launch.document:
         command.append(launch.document.format(app=APP, home=home))
-    for key, value in launch.defaults.items():
-        command += [f"-{key}", value]
     env = dict(os.environ, CFFIXED_USER_HOME=str(home), EMU48_SELFTEST_SCENARIO=launch.scenario)
     process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     try:

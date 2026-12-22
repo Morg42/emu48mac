@@ -254,6 +254,8 @@
     }];
 }
 
+// Where a calculator that was never saved goes: state.e48, or the first free
+// "state N.e48", so it cannot replace another saved calculator.
 + (NSURL *)defaultFileURL
 {
     NSArray *systemPaths = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES);
@@ -284,8 +286,14 @@
         {
             return nil;
         }
-        statePath = [statePath stringByAppendingPathComponent: CALC_DEFAULT_STATE];
-        return [NSURL fileURLWithPath: statePath];
+        NSString *baseName = [CALC_DEFAULT_STATE stringByDeletingPathExtension];
+        NSString *fileName = CALC_DEFAULT_STATE;
+        int number;
+        for (number = 2; [fm fileExistsAtPath: [statePath stringByAppendingPathComponent: fileName]]; ++number)
+        {
+            fileName = [[NSString stringWithFormat: @"%@ %d", baseName, number] stringByAppendingPathExtension: [CALC_DEFAULT_STATE pathExtension]];
+        }
+        return [NSURL fileURLWithPath: [statePath stringByAppendingPathComponent: fileName]];
     }
     return nil;
 }

@@ -150,28 +150,27 @@ VOID UpdateWindowStatus(VOID){}
     BOOL reloadFiles = [[NSUserDefaults standardUserDefaults] boolForKey: @"ReloadFiles"];
     return reloadFiles;
 }
+// Reopens the calculator used last, or starts a new one with the default skin.
 - (BOOL)applicationOpenUntitledFile:(NSApplication *)app
 {
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    BOOL reloadFiles = [defaults boolForKey: @"ReloadFiles"];
-    if (reloadFiles)
+    if (![[NSUserDefaults standardUserDefaults] boolForKey: @"ReloadFiles"])
+        return YES;
+
+    NSDocumentController *dc = [NSDocumentController sharedDocumentController];
+    for (NSURL *url in [dc recentDocumentURLs])
     {
-        id dc = [NSDocumentController sharedDocumentController];
-        NSArray *recentFiles = [dc recentDocumentURLs];
-        if (recentFiles && [recentFiles count] > 0)
-        {
-            NSURL *path = [recentFiles objectAtIndex: 0];
-            if (path)
-            {
-                NSError *err = nil;
-                id doc = [dc openDocumentWithContentsOfURL:path display:YES error:&err];
-                if (nil == doc && err)
-                {
-                    [dc presentError: err];
-                }
-            }
-        }
+        if (![url checkResourceIsReachableAndReturnError: NULL])
+            continue;
+        NSError *err = nil;
+        if ([dc openDocumentWithContentsOfURL:url display:YES error:&err])
+            return YES;
+        if (err)
+            [dc presentError: err];
+        break;
     }
+
+    if ([newCalcMenu numberOfItems] > 0)
+        [dc newDocument: [newCalcMenu itemAtIndex: 0]];
     return YES;
 }
 

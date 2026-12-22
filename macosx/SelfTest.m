@@ -12,8 +12,11 @@
 //  EMU48_SELFTEST_SCENARIO selects what to run:
 //    session  input, live change to every other skin, close with paused debugger
 //    close    close a running calculator
-//    save     input, then quit with AutoSaveOnExit
-//    restore  expects the state written by "save"
+//    save     input, then quit
+//    resume   expects the stack left by "save", changes it, then quits
+//    restore  expects the stack left by "save"
+//    resumed  expects the stack left by "resume"
+//    blank    quit a new calculator without using it
 //
 
 #ifdef EMU48_SELFTEST
@@ -387,21 +390,54 @@ static void RunClose(void)
         CheckClose(@"close");
 }
 
+// Quits like the menu item; the process exits through NSApp from here on.
+static void QuitApp(void)
+{
+    printf("DONE\n");
+    fflush(stdout);
+    PostToEventLoop(^{ [NSApp terminate: nil]; });
+    [NSThread sleepForTimeInterval: TIMEOUT];
+    Check(NO, @"quit", @"app does not terminate");
+}
+
 static void RunSave(void)
 {
     if (!CheckOpened())
         return;
     DeclineMemoryRecovery();
     CheckInput(@"save");
-    printf("DONE\n");
-    fflush(stdout);
-    PostToEventLoop(^{ [NSApp terminate: nil]; });
+    QuitApp();
 }
 
 static void RunRestore(void)
 {
     if (CheckOpened())
         Check(WaitForStack(321654987, [kDigits doubleValue]), @"restore keeps stack", StackDescription());
+}
+
+static void RunResume(void)
+{
+    RunRestore();
+    if (gFailures)
+        return;
+    Tap(KeyForDigit('5'));
+    Tap(kKeyEnter);
+    Check(WaitForStack(5, 321654987), @"input after restore", StackDescription());
+    QuitApp();
+}
+
+static void RunResumed(void)
+{
+    if (CheckOpened())
+        Check(WaitForStack(5, 321654987), @"second restore keeps stack", StackDescription());
+}
+
+static void RunBlank(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    QuitApp();
 }
 
 
@@ -455,10 +491,13 @@ static void RunRestore(void)
         else if ([scenario isEqualToString: @"restore"])
             RunRestore();
         else if ([scenario isEqualToString: @"save"])
-        {
             RunSave();
-            return;
-        }
+        else if ([scenario isEqualToString: @"resume"])
+            RunResume();
+        else if ([scenario isEqualToString: @"resumed"])
+            RunResumed();
+        else if ([scenario isEqualToString: @"blank"])
+            RunBlank();
         else
             Check(NO, @"scenario", @"EMU48_SELFTEST_SCENARIO is not set to a known scenario");
         Finish();
