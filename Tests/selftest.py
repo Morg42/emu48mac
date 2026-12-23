@@ -12,7 +12,9 @@ import argparse
 import fcntl
 import os
 import plistlib
+import pty
 import random
+import select
 import shutil
 import signal
 import struct
@@ -21,10 +23,11 @@ import sys
 import tempfile
 import threading
 import time
+import tty
 import zipfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "Tools"))
@@ -53,7 +56,10 @@ class Launch:
     """One start of the test app; without a document it opens what a user would see.
 
     settings override the app's preferences for this start only. prepare changes
-    the home folder before; its AssertionError is a failed check.
+    the home folder before; its AssertionError is a failed check. With an answer
+    the app gets a serial port: it is called with received bytes until it returns
+    some to send back. A partner runs at the same time in a home folder of its
+    own, with a serial cable between both.
     """
 
     scenario: str
@@ -61,6 +67,8 @@ class Launch:
     stalls: bool = False
     settings: dict[str, str] = field(default_factory=dict)
     prepare: Callable[[Path], None] | None = None
+    answer: Callable[[bytes], bytes] | None = None
+    partner: "Launch | None" = None
 
 
 @dataclass
@@ -206,6 +214,10 @@ def cases() -> list[Case]:
             Launch("foreigncard", "{home}/old.m48"), Launch("restore", prepare=check_foreign_files),
         ], changes_settings=True),
         Case("memory card", [Launch("card", first), Launch("cardagain")], changes_settings=True),
+        Case("serial port", [
+            Launch("serial", first, answer=lambda received: received[::-1] if received.endswith(b"HP 48") else b""),
+            Launch("kermitsend", first, partner=Launch("kermitreceive", first)),
+        ]),
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
         Case("skins without a ROM", [
             Launch("badskin", "{home}/skins/shared.kml"), Launch("typing", "{home}/skins/own.kml"),
@@ -233,8 +245,64 @@ def stall(process: subprocess.Popen[str]) -> None:
         process.send_signal(signal.SIGCONT)
 
 
+class SerialLine:
+    """Pseudo terminals that the app can open like a serial port, and what is behind them."""
+
+    def __init__(self, ports: int) -> None:
+        self.masters, slaves = zip(*(pty.openpty() for _ in range(ports)))
+        self.slaves = slaves            # kept open, or the line would hang up between two programs
+        for slave in slaves:
+            tty.setraw(slave)
+        self.names = [os.ttyname(slave) for slave in slaves]
+        self.ended = threading.Event()
+
+    def connect(self) -> None:
+        """Pass on everything between two ports, like a cable."""
+        first, second = self.masters
+        while not self.ended.is_set():
+            for port in select.select([first, second], [], [], 0.05)[0]:
+                os.write(second if port == first else first, os.read(port, 1024))
+
+    def answer(self, reply: Callable[[bytes], bytes]) -> None:
+        """Send back what reply returns for all bytes received so far."""
+        received = b""
+        while not self.ended.is_set():
+            if select.select(self.masters, [], [], 0.05)[0]:
+                received += os.read(self.masters[0], 1024)
+                if sent := reply(received):
+                    os.write(self.masters[0], sent)
+                    received = b""
+
+    def close(self) -> None:
+        self.ended.set()
+        for port in (*self.masters, *self.slaves):
+            os.close(port)
+
+
+def run_with_serial_line(launch: Launch, home: Path) -> list[str]:
+    """Run the app, and its partner, with something at the other end of the serial port."""
+    apps = [launch, launch.partner] if launch.partner else [launch]
+    line = SerialLine(len(apps))
+    behind = threading.Thread(target=line.connect if launch.partner else lambda: line.answer(launch.answer), daemon=True)
+    behind.start()
+    try:
+        with ThreadPoolExecutor(len(apps)) as pool, tempfile.TemporaryDirectory(prefix="emu48-selftest-") as other_home:
+            jobs = []
+            for app, name, folder in zip(apps, line.names, (home, Path(other_home))):
+                (folder / "Library/Application Support").mkdir(parents=True, exist_ok=True)
+                connected = replace(app, settings={**app.settings, "SerialPort": name}, answer=None, partner=None)
+                jobs.append(pool.submit(run_launch, connected, folder))
+            return [result for job in jobs for result in job.result()]
+    finally:
+        line.ended.set()
+        behind.join()
+        line.close()
+
+
 def run_launch(launch: Launch, home: Path, reopens: bool = False, app: Path = APP) -> list[str]:
     """Run the app once and return its check lines."""
+    if launch.answer or launch.partner:
+        return run_with_serial_line(launch, home)
     command = [str(app / "Contents/MacOS/Emu48")]
     if launch.document:
         command.append(launch.document.format(app=app, home=home))

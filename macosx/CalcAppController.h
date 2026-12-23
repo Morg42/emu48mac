@@ -24,7 +24,7 @@ enum {
 @class KmlLogController;
 
 
-@interface CalcAppController : NSObject <NSApplicationDelegate>
+@interface CalcAppController : NSObject <NSApplicationDelegate, NSMenuDelegate>
 {
 //    CalcDebugger *debugger;
     IBOutlet NSMenu *newCalcMenu;

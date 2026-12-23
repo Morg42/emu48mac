@@ -97,6 +97,53 @@ VOID UpdateWindowStatus(VOID){}
     }
 }
 
+// Serial ports of the Mac, without those that are none for a cable.
+- (NSArray *)serialPorts
+{
+    NSMutableArray *ports = [NSMutableArray array];
+    for (NSString *name in [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:@"/dev" error:NULL] sortedArrayUsingSelector: @selector(compare:)])
+        if ([name hasPrefix: @"cu."] && ![name hasPrefix: @"cu.Bluetooth"] && ![name hasPrefix: @"cu.debug"] && ![name hasPrefix: @"cu.wlan"])
+            [ports addObject: [@"/dev" stringByAppendingPathComponent: name]];
+    return ports;
+}
+
+// Rebuilds the serial port menu each time it opens.
+- (void)menuNeedsUpdate:(NSMenu *)menu
+{
+    NSString *chosen = [[NSUserDefaults standardUserDefaults] stringForKey: @"SerialPort"];
+    NSArray *ports = [self serialPorts];
+    [menu removeAllItems];
+    [self addSerialPort:nil title:NSLocalizedString(@"None",@"") toMenu:menu chosen:chosen];
+    [menu addItem: [NSMenuItem separatorItem]];
+    for (NSString *port in ports)
+        [self addSerialPort:port title:[[port lastPathComponent] substringFromIndex: 3] toMenu:menu chosen:chosen];
+    if ([chosen length] > 0 && ![ports containsObject: chosen])
+        [self addSerialPort:chosen title:[NSString stringWithFormat: NSLocalizedString(@"%@ (not connected)",@""), [chosen lastPathComponent]] toMenu:menu chosen:chosen];
+}
+
+- (void)addSerialPort:(NSString *)port title:(NSString *)title toMenu:(NSMenu *)menu chosen:(NSString *)chosen
+{
+    NSMenuItem *item = [menu addItemWithTitle:title action:@selector(chooseSerialPort:) keyEquivalent:@""];
+    [item setTarget: self];
+    [item setRepresentedObject: port];
+    [item setState: port ? [port isEqualToString: chosen] : 0 == [chosen length]];
+}
+
+// The calculator opens the port for its next transfer.
+- (IBAction)chooseSerialPort:(id)sender
+{
+    [[NSUserDefaults standardUserDefaults] setObject:[sender representedObject] forKey:@"SerialPort"];
+}
+
+- (void)addSerialPortMenu
+{
+    NSMenu *calcMenu = [kmlMenu supermenu];
+    NSMenu *ports = [[[NSMenu alloc] initWithTitle: NSLocalizedString(@"Serial Port",@"")] autorelease];
+    NSMenuItem *item = [calcMenu insertItemWithTitle:[ports title] action:NULL keyEquivalent:@"" atIndex:[calcMenu indexOfItemWithSubmenu: kmlMenu] + 1];
+    [ports setDelegate: self];
+    [item setSubmenu: ports];
+}
+
 - (void)addImportMenuItem
 {
     NSMenu *fileMenu = [newCalcMenu supermenu];
@@ -188,6 +235,7 @@ VOID UpdateWindowStatus(VOID){}
     [CalcPrefController registerDefaults];
     documentController = [[CalcDocumentController alloc] init];
     [self addImportMenuItem];
+    [self addSerialPortMenu];
     [self populateNewCalcMenu];
 }
 

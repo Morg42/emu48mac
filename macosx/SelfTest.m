@@ -34,6 +34,8 @@
 //              meanwhile
 //    clipboard  paste and copy numbers through a private clipboard
 //    sound     play tones and measure them
+//    serial    send and receive text; the runner sends it back reversed
+//    kermitsend, kermitreceive  transfer a variable between two calculators
 //    card      create a memory card, attach it and store a number on it
 //    cardimport  use the cards of an m48 document and a packed image
 //    cardagain  expects the number on the card, then removes the card
@@ -1173,6 +1175,64 @@ static void RunUnsaved(void)
     Check(nil == SavedDate() && 0 == CountSavedCalculators(), @"no periodic save", @"a file was written");
 }
 
+#pragma mark - Serial port
+
+static NSString *RunProgram(NSString *program)
+{
+    static const MatrixKey eval = {6, 8};
+    Paste(program);
+    Tap(eval);
+    WaitUntilIdle();
+    return Copy();
+}
+
+static void RunSerial(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    // XMIT returns 1 if the string was sent, SRECV the text and 1.
+    NSString *sent = RunProgram(@"\u00AB \"Hello from an HP 48\" XMIT \u00BB");
+    Check([sent isEqualToString: @"1"], @"send text", sent);
+    RunProgram(@"\u00AB DROP 5 STIME 19 SRECV \u00BB");
+    Check(WaitForStack(1, NAN), @"receive text", StackDescription());
+    NSString *received = RunProgram(@"\u00AB DROP CLOSEIO \u00BB");
+    Check([received isEqualToString: @"84 PH na morf olleH"], @"received text", received);
+    CheckInput(@"after the transfer:");
+
+    __block NSArray *titles = nil;
+    RunInEventLoop(^{
+        NSMenu *menu = [[[NSMenu alloc] init] autorelease];
+        [(CalcAppController *)[NSApp delegate] menuNeedsUpdate: menu];
+        NSMutableArray *found = [NSMutableArray array];
+        for (NSMenuItem *item in [menu itemArray])
+            if ([item state])
+                [found addObject: [item title]];
+        titles = [found retain];
+    });
+    NSString *port = [[[NSUserDefaults standardUserDefaults] stringForKey: @"SerialPort"] lastPathComponent];
+    Check(1 == [titles count] && [titles[0] hasPrefix: port], @"chosen port in the menu", [titles description]);
+}
+
+static void RunKermitSend(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    RunProgram(@"\u00AB \"\" 1 200 FOR i i + NEXT 'K' STO 'K' SEND CLOSEIO 77 \u00BB");
+    Check(WaitForStack(77, NAN), @"Kermit SEND", StackDescription());
+}
+
+static void RunKermitReceive(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    RunProgram(@"\u00AB RECV CLOSEIO K SIZE \u00BB");
+    Check(WaitForStack(492, NAN), @"Kermit RECV", StackDescription());
+}
+
+
 #pragma mark - Memory card
 
 extern LPBYTE pbyPort2;
@@ -1529,6 +1589,12 @@ static void RunBlank(void)
             RunClipboard();
         else if ([scenario isEqualToString: @"sound"])
             RunSound();
+        else if ([scenario isEqualToString: @"serial"])
+            RunSerial();
+        else if ([scenario isEqualToString: @"kermitsend"])
+            RunKermitSend();
+        else if ([scenario isEqualToString: @"kermitreceive"])
+            RunKermitReceive();
         else if ([scenario isEqualToString: @"card"])
             RunCard();
         else if ([scenario isEqualToString: @"cardimport"])

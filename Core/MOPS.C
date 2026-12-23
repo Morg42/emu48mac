@@ -1109,6 +1109,17 @@ VOID ReadIO(BYTE *a, DWORD d, DWORD s, BOOL bUpdate)
 			break;
 		case 0x12: // TCS
 			*a = Chipset.IORam[d];			// return TCS value
+
+			if ((*a & TBF))					// Transmit buffer full
+			{
+				// the G-series XModem implementation has a timeout loop counter
+				// waiting for transmit buffer empty, so on fast hosts with
+				// CPU running with max. speed we may get a timeout overflow
+				// -> to avoid this slow down CPU speed on transmit buffer full
+				InitAdjustSpeed();			// init variables if necessary
+				nOpcSlow = 10;				// slow down next 10 opcodes
+			}
+
 			#if defined DEBUG_SERIAL
 			{
 				TCHAR buffer[256];
@@ -1124,8 +1135,11 @@ VOID ReadIO(BYTE *a, DWORD d, DWORD s, BOOL bUpdate)
 		case 0x15: // RBR MSB
 			if (bUpdate)
 			{
-				Chipset.IORam[RCS] &= ~RBF;
 				*a = Chipset.IORam[d];			// return RBR value
+				if (d==0x15)					// reading RBR MSB
+				{
+					Chipset.IORam[RCS] &= ~RBF;	// clear Receive Buffer Full flag
+				}
 				UpdateUSRQ();					// update USRQ
 				rbr_acc = TRUE;					// search for new RBR value
 				#if defined DEBUG_SERIAL

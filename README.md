@@ -55,6 +55,9 @@ You can also open `emu48.xcodeproj` in Xcode and run the scheme Emu48.
   calculator. A second card of up to 4 MB is a file, see Preferences. A new card has
   to be initialized with the command `PINIT`. Browse… also takes the cards from
   documents of the emulator m48 (`.m48`).
+- To transfer data from or to a real HP 48, connect its serial cable, for example to a
+  USB converter, and choose it under Calc > Serial Port. Then use the calculator's own
+  commands, such as `SEND` on one side and `RECV` on the other.
 - To add a skin made for Emu48, choose File > Import Skin… and select its KML file,
   its folder or the zip archive it came in. Skins for the HP 48GX are supported.
 
@@ -94,6 +97,8 @@ JEMAC skin.
 
 ## 1.47.6 (not released yet)
 
+* Add a serial port: Calc > Serial Port connects the calculator to a serial port of the
+  Mac, such as a USB converter with the cable of a real HP 48.
 * Import skins with File > Import Skin…
 * Say why a skin cannot be used when changing the appearance.
 * Open calculators saved by Emu48 for Windows and by m48 (`.m48`). They are saved as
