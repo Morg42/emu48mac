@@ -90,6 +90,23 @@
     [text scrollToEndOfDocument: nil];
 }
 
+- (NSPrintOperation *)printOperation
+{
+    NSPrintInfo *info = [[[NSPrintInfo sharedPrintInfo] copy] autorelease];
+    const NSSize page = [info imageablePageBounds].size;
+    NSTextView *pages = [[[NSTextView alloc] initWithFrame: NSMakeRect(0, 0, page.width, page.height)] autorelease];
+    [info setHorizontallyCentered: NO];
+    [info setVerticallyCentered: NO];
+    [[pages textStorage] setAttributedString: [self printedText]];
+    [pages sizeToFit];
+    return [NSPrintOperation printOperationWithView:pages printInfo:info];
+}
+
+- (IBAction)printDocument:(id)sender
+{
+    [[self printOperation] runOperationModalForWindow:[self window] delegate:nil didRunSelector:NULL contextInfo:NULL];
+}
+
 - (IBAction)clearPaper:(id)sender
 {
     [[CalcPrinter sharedPrinter] removeAll];

@@ -103,6 +103,7 @@ JEMAC skin.
   Mac, such as a USB converter with the cable of a real HP 48.
 * Add a printer: what the calculator prints by infrared, for example with `PR1` or
   `PRLCD`, appears in the window Calc > Printer.
+* File > Print prints a picture of the calculator, or the paper of the Printer window.
 * Turn on the calculator's alert sign when the battery of the Mac is low.
 * Import skins with File > Import Skin…
 * Say why a skin cannot be used when changing the appearance.

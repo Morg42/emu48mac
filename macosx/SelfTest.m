@@ -1271,6 +1271,33 @@ static void RunKermitReceive(void)
 
 #pragma mark - Printer
 
+// Prints to a file; returns a picture of the first page, or nil.
+static NSBitmapImageRep *PrintedPage(NSPrintOperation *operation)
+{
+    NSURL *file = [NSURL fileURLWithPath: [NSTemporaryDirectory() stringByAppendingPathComponent: [[NSUUID UUID] UUIDString]]];
+    [[[operation printInfo] dictionary] setObject:file forKey:NSPrintJobSavingURL];
+    [[operation printInfo] setJobDisposition: NSPrintSaveJob];
+    [operation setShowsPrintPanel: NO];
+    [operation setShowsProgressPanel: NO];
+    [operation runOperation];
+    NSImage *page = [[[NSImage alloc] initWithContentsOfURL: file] autorelease];
+    [[NSFileManager defaultManager] removeItemAtURL:file error:NULL];
+    return page ? [NSBitmapImageRep imageRepWithData: [page TIFFRepresentation]] : nil;
+}
+
+static NSUInteger CountInk(NSBitmapImageRep *page)
+{
+    NSInteger x, y;
+    NSUInteger ink = 0;
+    for (y = 0; y < [page pixelsHigh]; ++y)
+        for (x = 0; x < [page pixelsWide]; ++x)
+        {
+            NSColor *color = [[page colorAtX:x y:y] colorUsingColorSpace: [NSColorSpace deviceRGBColorSpace]];
+            ink += [color alphaComponent] > 0.5 && [color brightnessComponent] < 0.5;
+        }
+    return ink;
+}
+
 static void RunPrint(void)
 {
     if (!CheckOpened())
@@ -1303,6 +1330,14 @@ static void RunPrint(void)
     });
     Check(shown && 1 == pictures, @"printer window", [NSString stringWithFormat: @"shown %d, %lu pictures", shown, (unsigned long)pictures]);
     CheckInvisible();
+    __block NSUInteger paperInk = 0, calculatorInk = 0;
+    RunInEventLoop(^{
+        paperInk = CountInk(PrintedPage([[[[PrinterWindowController alloc] init] autorelease] printOperation]));
+        CalcDocument *document = [[[NSDocumentController sharedDocumentController] documents] firstObject];
+        calculatorInk = CountInk(PrintedPage([document printOperationWithSettings:@{} error:NULL]));
+    });
+    Check(paperInk > 500 && paperInk < 20000, @"print the paper on the Mac", [NSString stringWithFormat: @"%lu dark pixels", (unsigned long)paperInk]);
+    Check(calculatorInk > 20000, @"print a picture of the calculator", [NSString stringWithFormat: @"%lu dark pixels", (unsigned long)calculatorInk]);
     CheckInput(@"after printing:");
 }
 

@@ -133,6 +133,24 @@ static NSString * const kLastCalculator = @"LastCalculator";
 }
 
 
+// Prints a picture of the calculator.
+- (NSPrintOperation *)printOperationWithSettings:(NSDictionary *)printSettings error:(NSError **)outError
+{
+    const NSRect bounds = [calcView bounds];
+    NSBitmapImageRep *picture = [calcView bitmapImageRepForCachingDisplayInRect: bounds];
+    [calcView cacheDisplayInRect:bounds toBitmapImageRep:picture];
+    NSImage *image = [[[NSImage alloc] initWithSize: bounds.size] autorelease];
+    [image addRepresentation: picture];
+    NSImageView *page = [[[NSImageView alloc] initWithFrame: bounds] autorelease];
+    [page setImage: image];
+
+    NSPrintInfo *info = [[[self printInfo] copy] autorelease];
+    [[info dictionary] addEntriesFromDictionary: printSettings];
+    [info setHorizontalPagination: NSPrintingPaginationModeFit];
+    [info setVerticalPagination: NSPrintingPaginationModeFit];
+    return [NSPrintOperation printOperationWithView:page printInfo:info];
+}
+
 - (void)makeWindowControllers
 {
     // Without a file it is saved as a new calculator.

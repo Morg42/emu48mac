@@ -12,4 +12,8 @@
     NSTextView *text;
 }
 - (NSAttributedString *)printedText;
+
+// Prints the paper on a printer of the Mac.
+- (NSPrintOperation *)printOperation;
+- (IBAction)printDocument:(id)sender;
 @end
