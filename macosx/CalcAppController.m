@@ -60,7 +60,6 @@ VOID UpdateWindowStatus(VOID){}
             import = [SkinImporter importFrom:path replacing:YES];
     }
     [[[self prefController] prefModel] refreshCalculators: nil];
-    [self populateNewCalcMenu];
     if ([[documentController documents] count] > 0)
         [self populateChangeKmlMenu];
     [self reportImport: import];
@@ -83,19 +82,21 @@ VOID UpdateWindowStatus(VOID){}
     else
         [alert setMessageText: [NSString stringWithFormat: NSLocalizedString(@"%lu skins were imported.",@""), (unsigned long)count]];
     if (count > 0)
-        problems = [[NSLocalizedString(@"You find it under File > New Calculator and Calc > Change Appearance.",@"") stringByAppendingString: [problems length] ? @"\n\n" : @""] stringByAppendingString: problems];
+        problems = [[NSLocalizedString(@"You find it under Calc > Change Skin.",@"") stringByAppendingString: [problems length] ? @"\n\n" : @""] stringByAppendingString: problems];
     [alert setInformativeText: problems];
     [alert addButtonWithTitle: NSLocalizedString(@"OK",@"")];
     if (1 == count)
         [alert addButtonWithTitle: NSLocalizedString(@"Use Now",@"")];
     if (NSAlertSecondButtonReturn == [alert runModal])
     {
-        NSMenuItem *skin = [[[NSMenuItem alloc] init] autorelease];
-        [skin setRepresentedObject: [import installed][0]];
         if ([[documentController documents] count] > 0)
+        {
+            NSMenuItem *skin = [[[NSMenuItem alloc] init] autorelease];
+            [skin setRepresentedObject: [import installed][0]];
             [[CalcBackend sharedBackend] changeKml: skin];
+        }
         else
-            [documentController newDocument: skin];
+            [self openEmptyCalculatorWithSkin: [import installed][0]];
     }
 }
 
@@ -127,8 +128,16 @@ VOID UpdateWindowStatus(VOID){}
     return ports;
 }
 
-// Rebuilds the serial port menu each time it opens.
+// Rebuilds a menu each time it opens.
 - (void)menuNeedsUpdate:(NSMenu *)menu
+{
+    if (menu == newCalcMenu)
+        [self updateCalculatorMenu];
+    else
+        [self updateSerialPortMenu: menu];
+}
+
+- (void)updateSerialPortMenu:(NSMenu *)menu
 {
     NSString *chosen = [[NSUserDefaults standardUserDefaults] stringForKey: @"SerialPort"];
     NSArray *ports = [self serialPorts];
@@ -166,12 +175,23 @@ VOID UpdateWindowStatus(VOID){}
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(printerDidChange:) name:CalcPrinterDidChange object:nil];
 }
 
-- (void)addImportMenuItem
+// Only one calculator can be open: one menu to switch replaces those for a new
+// one, for opening a file and for recent files.
+- (void)adjustMenus
 {
     NSMenu *fileMenu = [newCalcMenu supermenu];
-    const NSInteger position = [fileMenu indexOfItemWithSubmenu: newCalcMenu] + 1;
-    NSMenuItem *item = [fileMenu insertItemWithTitle:NSLocalizedString(@"Import Skin…",@"") action:@selector(importSkin:) keyEquivalent:@"" atIndex:position];
-    [item setTarget: self];
+    NSMenu *calcMenu = [kmlMenu supermenu];
+    [[fileMenu itemAtIndex: [fileMenu indexOfItemWithSubmenu: newCalcMenu]] setTitle: NSLocalizedString(@"Switch Calculator",@"")];
+    [newCalcMenu setDelegate: self];
+    [self updateCalculatorMenu];
+    [fileMenu removeItemAtIndex: [fileMenu indexOfItemWithTarget:nil andAction:@selector(openDocument:)]];
+    for (NSMenuItem *item in [[[fileMenu itemArray] copy] autorelease])
+        if ([[item submenu] indexOfItemWithTarget:nil andAction:@selector(clearRecentDocuments:)] >= 0)
+            [fileMenu removeItem: item];
+
+    const NSInteger skins = [calcMenu indexOfItemWithSubmenu: kmlMenu];
+    [[calcMenu itemAtIndex: skins] setTitle: NSLocalizedString(@"Change Skin",@"")];
+    [[calcMenu insertItemWithTitle:NSLocalizedString(@"Import Skin…",@"") action:@selector(importSkin:) keyEquivalent:@"" atIndex:skins + 1] setTarget: self];
 }
 
 - (IBAction)showDebugger:(id)sender
@@ -257,9 +277,8 @@ VOID UpdateWindowStatus(VOID){}
 {
     [CalcPrefController registerDefaults];
     documentController = [[CalcDocumentController alloc] init];
-    [self addImportMenuItem];
     [self addSerialPortAndPrinterMenu];
-    [self populateNewCalcMenu];
+    [self adjustMenus];
 }
 
 // The app already reopens the last-used calculator itself, in
@@ -274,7 +293,6 @@ VOID UpdateWindowStatus(VOID){}
 - (void)applicationDidBecomeActive:(NSNotification *)aNotification
 {
     [[[self prefController] prefModel] performSelector:@selector(refreshCalculators:) withObject:nil afterDelay:0.0];
-    [self populateNewCalcMenu];
 }
 
 - (void)reviewChangesAndQuitEnumeration:(NSNumber *)cont
@@ -316,8 +334,7 @@ VOID UpdateWindowStatus(VOID){}
             return YES;
     }
 
-    if ([newCalcMenu numberOfItems] > 0)
-        [dc newDocument: [newCalcMenu itemAtIndex: 0]];
+    [self openEmptyCalculatorWithSkin: [self defaultSkinPath]];
     return YES;
 }
 
@@ -336,60 +353,61 @@ VOID UpdateWindowStatus(VOID){}
 #pragma mark -
 #pragma mark Dynamic menus
 
-- (void)populateNewCalcMenu
+// The skin chosen in the preferences.
+- (NSString *)defaultSkinPath
 {
-    SEL newCalcAction = @selector(newDocument:);
-    //[newCalcMenu setMenuChangedMessagesEnabled: NO];
-    int i;
-    int calcCount = (int)[newCalcMenu numberOfItems];
-    for (i = 0; i < calcCount; ++i)
-        [newCalcMenu removeItemAtIndex: 0];
-    NSArray *calculators = [[[self prefController] prefModel] calculators];
-    int defaultCalc = [[[self prefController] prefModel] DefaultCalculator];
-    NSDictionary *calc;
-    NSString *calcPath;
-    NSString *resourcePath = [[NSBundle mainBundle] resourcePath];
-    NSMenuItem *mi;
-    calcCount = (int)[calculators count];
-    if (calcCount > 0)
-    {
-        calc = [calculators objectAtIndex: defaultCalc];
-        calcPath = [calc objectForKey: @"path"];
-        if (![calcPath isAbsolutePath])
-        {
-            calcPath = [resourcePath stringByAppendingPathComponent: calcPath];
-        }
-        mi = [[NSMenuItem alloc] init];
-        [mi setTitle: [calc objectForKey: @"title"]];
-        [mi setAction: newCalcAction];
-        [mi setKeyEquivalent: @"n"];
-        [mi setRepresentedObject: calcPath];
-//        [mi setEnabled: canNew];
-        [newCalcMenu addItem: mi];
-        [mi release];
-        if (calcCount > 1)
-            [newCalcMenu addItem: [NSMenuItem separatorItem]];
-    }
-    for (i = 0; i < calcCount; ++i)
-    {
-        if (i == defaultCalc)
-            continue;
-        calc = [calculators objectAtIndex: i];
-        calcPath = [calc objectForKey: @"path"];
-        if (![calcPath isAbsolutePath])
-        {
-            calcPath = [resourcePath stringByAppendingPathComponent: calcPath];
-        }
-        mi = [[NSMenuItem alloc] init];
-        [mi setTitle: [calc objectForKey: @"title"]];
-        [mi setAction: newCalcAction];
-        [mi setRepresentedObject: calcPath];
-//        [mi setEnabled: canNew];
-        [newCalcMenu addItem: mi];
-        [mi release];
-    }
-    //[newCalcMenu setMenuChangedMessagesEnabled: YES];
+    CalcPrefController *settings = [[self prefController] prefModel];
+    NSArray *calculators = [settings calculators];
+    if (0 == [calculators count])
+        return nil;
+    NSString *path = [calculators[[settings DefaultCalculator]] objectForKey: @"path"];
+    return [path isAbsolutePath] ? path : [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent: path];
 }
+
+- (void)openEmptyCalculatorWithSkin:(NSString *)path
+{
+    NSMenuItem *skin = [[[NSMenuItem alloc] init] autorelease];
+    [skin setRepresentedObject: path];
+    [documentController newDocument: skin];
+}
+
+// Starts with an empty calculator in the skin of the open one.
+- (IBAction)openEmptyCalculator:(id)sender
+{
+    const BOOL isOpen = [[documentController documents] count] > 0;
+    [self openEmptyCalculatorWithSkin: isOpen ? [[CalcBackend sharedBackend] skinPath] : [self defaultSkinPath]];
+}
+
+- (IBAction)switchCalculator:(id)sender
+{
+    [documentController openDocumentWithContentsOfURL:[sender representedObject] display:YES completionHandler:^(NSDocument *document, BOOL wasOpen, NSError *error) {
+        if (error && !([[error domain] isEqualToString: NSCocoaErrorDomain] && NSUserCancelledError == [error code]))
+            [documentController presentError: error];
+    }];
+}
+
+// All saved calculators, with a check mark at the open one.
+- (void)updateCalculatorMenu
+{
+    NSDocument *open = [[documentController documents] firstObject];
+    NSString *openPath = [[[open fileURL] URLByResolvingSymlinksInPath] path];
+    [newCalcMenu removeAllItems];
+    if (open && nil == openPath)
+        [[newCalcMenu addItemWithTitle:[open displayName] action:NULL keyEquivalent:@""] setState: NSControlStateValueOn];
+    for (NSURL *file in [documentController savedCalculators])
+    {
+        NSMenuItem *item = [newCalcMenu addItemWithTitle:[[file lastPathComponent] stringByDeletingPathExtension] action:@selector(switchCalculator:) keyEquivalent:@""];
+        [item setTarget: self];
+        [item setRepresentedObject: file];
+        [item setToolTip: [[file path] stringByAbbreviatingWithTildeInPath]];
+        [item setState: [[[file URLByResolvingSymlinksInPath] path] isEqualToString: openPath]];
+    }
+    if ([newCalcMenu numberOfItems] > 0)
+        [newCalcMenu addItem: [NSMenuItem separatorItem]];
+    [[newCalcMenu addItemWithTitle:NSLocalizedString(@"Empty Calculator",@"") action:@selector(openEmptyCalculator:) keyEquivalent:@"n"] setTarget: self];
+    [[newCalcMenu addItemWithTitle:NSLocalizedString(@"Choose File…",@"") action:@selector(openDocument:) keyEquivalent:@"o"] setTarget: documentController];
+}
+
 
 - (void)populateChangeKmlMenu
 {

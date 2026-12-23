@@ -19,6 +19,8 @@
 #import <objc/message.h>
 
 static NSString * const kLastCalculator = @"LastCalculator";
+static NSString * const kOtherCalculators = @"OtherCalculators";
+#define MAX_OTHER_CALCULATORS 10
 
 @interface CalcDocument ()
 + (NSString *)stateFileType;
@@ -660,6 +662,7 @@ static NSString * const kLastCalculator = @"LastCalculator";
     if ([type hasPrefix: @"com.dw.emu48-state"] && [aDocument fileURL])
     {
         [[NSUserDefaults standardUserDefaults] setObject:[[aDocument fileURL] path] forKey:kLastCalculator];
+        [self rememberOtherCalculator: [[aDocument fileURL] path]];
         [super noteNewRecentDocument: aDocument];
     }
 }
@@ -671,23 +674,45 @@ static NSString * const kLastCalculator = @"LastCalculator";
     NSString *path = [[NSUserDefaults standardUserDefaults] stringForKey: kLastCalculator];
     if (path && [[NSFileManager defaultManager] fileExistsAtPath: path])
         return [NSURL fileURLWithPath: path];
+    return [[self calculatorsInStateFolder] firstObject];
+}
 
-    NSURL *newest = nil;
-    NSDate *newestDate = [NSDate distantPast];
+// Calculators saved without asking for a name, the newest first.
+- (NSArray *)calculatorsInStateFolder
+{
     NSURL *folder = [CalcDocument stateFolderURL];
-    NSArray *files = folder ? [[NSFileManager defaultManager] contentsOfDirectoryAtURL:folder includingPropertiesForKeys:@[NSURLContentModificationDateKey] options:NSDirectoryEnumerationSkipsHiddenFiles error:NULL] : nil;
-    for (NSURL *file in files)
-    {
-        NSDate *date = nil;
-        if ([[file pathExtension] isEqualToString: [CALC_DEFAULT_STATE pathExtension]]
-            && [file getResourceValue:&date forKey:NSURLContentModificationDateKey error:NULL]
-            && [date compare: newestDate] == NSOrderedDescending)
-        {
-            newest = file;
-            newestDate = date;
-        }
-    }
-    return newest;
+    NSArray *files = folder ? [[NSFileManager defaultManager] contentsOfDirectoryAtURL:folder includingPropertiesForKeys:@[NSURLContentModificationDateKey] options:NSDirectoryEnumerationSkipsHiddenFiles error:NULL] : @[];
+    NSPredicate *isCalculator = [NSPredicate predicateWithFormat: @"pathExtension ==[c] %@", [CALC_DEFAULT_STATE pathExtension]];
+    return [[files filteredArrayUsingPredicate: isCalculator] sortedArrayUsingComparator: ^NSComparisonResult(NSURL *a, NSURL *b) {
+        NSDate *dateA = nil, *dateB = nil;
+        [a getResourceValue:&dateA forKey:NSURLContentModificationDateKey error:NULL];
+        [b getResourceValue:&dateB forKey:NSURLContentModificationDateKey error:NULL];
+        return [dateB ?: [NSDate distantPast] compare: dateA ?: [NSDate distantPast]];
+    }];
+}
+
+// Those, and the last ones opened from or saved to other folders.
+- (NSArray *)savedCalculators
+{
+    NSMutableArray *all = [[[self calculatorsInStateFolder] mutableCopy] autorelease];
+    for (NSString *path in [[NSUserDefaults standardUserDefaults] stringArrayForKey: kOtherCalculators])
+        if ([[NSFileManager defaultManager] fileExistsAtPath: path])
+            [all addObject: [NSURL fileURLWithPath: path]];
+    return all;
+}
+
+- (void)rememberOtherCalculator:(NSString *)path
+{
+    NSString *folder = [[[CalcDocument stateFolderURL] URLByResolvingSymlinksInPath] path];
+    NSString *itsFolder = [[path stringByDeletingLastPathComponent] stringByResolvingSymlinksInPath];
+    if ([itsFolder isEqualToString: folder])
+        return;
+    NSMutableArray *others = [NSMutableArray arrayWithArray: [[NSUserDefaults standardUserDefaults] stringArrayForKey: kOtherCalculators]];
+    [others removeObject: path];
+    [others insertObject:path atIndex:0];
+    if ([others count] > MAX_OTHER_CALCULATORS)
+        [others removeLastObject];
+    [[NSUserDefaults standardUserDefaults] setObject:others forKey:kOtherCalculators];
 }
 
 - (BOOL)validateUserInterfaceItem:(id <NSValidatedUserInterfaceItem>)anItem

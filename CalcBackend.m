@@ -164,6 +164,11 @@ CalcBackend *gSharedCalcBackend = nil;
     return [state isForeign];
 }
 
+- (NSString *)skinPath
+{
+    return [[state kml] kmlPath];
+}
+
 - (NSString *)currentModel
 {
     return [NSString stringWithFormat:@"%c", cCurrentRomType];

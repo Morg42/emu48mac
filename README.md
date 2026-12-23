@@ -60,7 +60,7 @@ You can also open `emu48.xcodeproj` in Xcode and run the scheme Emu48.
   commands, such as `SEND` on one side and `RECV` on the other.
 - What the calculator prints appears in the window Calc > Printer. It waits after each
   line for a real printer; `0 DELAY` turns that off.
-- To add a skin made for Emu48, choose File > Import Skin… and select its KML file,
+- To add a skin made for Emu48, choose Calc > Import Skin… and select its KML file,
   its folder or the zip archive it came in. Skins for the HP 48GX are supported.
 
 ## Test
@@ -105,10 +105,11 @@ JEMAC skin.
   `PRLCD`, appears in the window Calc > Printer.
 * File > Print prints a picture of the calculator, or the paper of the Printer window.
 * Turn on the calculator's alert sign when the battery of the Mac is low.
-* Import skins with File > Import Skin…
-* Say why a skin cannot be used when changing the appearance.
-* A new or opened calculator replaces the open one, which is saved before. Emu48 said
-  that only one can be open.
+* Import skins with Calc > Import Skin…
+* Say why a skin cannot be used when changing it.
+* File > Switch Calculator lists all saved calculators and opens an empty one or a file.
+  The open one is saved before: only one can be open.
+* Call the appearance of the calculator a skin in all menus.
 * Fix a crash that could happen when closing a calculator.
 * Open calculators saved by Emu48 for Windows and by m48 (`.m48`). They are saved as
   a new calculator; the original file stays as it is.

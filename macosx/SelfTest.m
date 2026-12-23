@@ -1046,6 +1046,35 @@ static NSUInteger CountSavedCalculators(void)
     return [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] count];
 }
 
+// Titles in File > Switch Calculator, with a star at the one with the check mark.
+static NSArray *CalculatorMenu(void)
+{
+    NSMutableArray *titles = [NSMutableArray array];
+    RunInEventLoop(^{
+        NSMenu *menu = [[[[[NSApp mainMenu] itemAtIndex: 1] submenu] itemWithTitle: @"Switch Calculator"] submenu];
+        [[menu delegate] menuNeedsUpdate: menu];
+        for (NSMenuItem *item in [menu itemArray])
+            [titles addObject: [[item title] stringByAppendingString: [item state] ? @"*" : @""]];
+    });
+    return titles;
+}
+
+// Name of the open calculator's file. Event loop only.
+static NSString *OpenCalculatorName(void)
+{
+    NSURL *file = [[[[NSDocumentController sharedDocumentController] documents] firstObject] fileURL];
+    return [Backend() isRunning] ? [[file lastPathComponent] stringByDeletingPathExtension] : nil;
+}
+
+static void ChooseCalculator(NSString *title)
+{
+    RunInEventLoop(^{
+        NSMenu *menu = [[[[[NSApp mainMenu] itemAtIndex: 1] submenu] itemWithTitle: @"Switch Calculator"] submenu];
+        [[menu delegate] menuNeedsUpdate: menu];
+        [menu performActionForItemAtIndex: [menu indexOfItemWithTitle: title]];
+    });
+}
+
 // The engine runs one calculator, so another one replaces it.
 static void RunSecond(void)
 {
@@ -1060,14 +1089,18 @@ static void RunSecond(void)
     RunInEventLoop(^{ [(CalcAppController *)[NSApp delegate] applicationOpenUntitledFile: NSApp]; });
     CheckSingleCalculator(@"late request for a calculator");
 
-    // As with File > New Calculator.
+    // Command-N opens an empty calculator in the same skin.
     const NSUInteger saved = CountSavedCalculators();
+    __block BOOL hasKey = NO;
     RunInEventLoop(^{
         NSMenuItem *skin = [[[NSMenuItem alloc] init] autorelease];
         [skin setRepresentedObject: [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent: @"Calculators/real48gx.kml"]];
-        [[NSDocumentController sharedDocumentController] newDocument: skin];
+        [Backend() changeKml: skin];
+        hasKey = [[NSApp mainMenu] performKeyEquivalent: [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:NSEventModifierFlagCommand
+            timestamp:0 windowNumber:0 context:nil characters:@"n" charactersIgnoringModifiers:@"n" isARepeat:NO keyCode:45]];
     });
-    Check(WaitUntil(^BOOL{ return [Backend() isRunning] && [[Backend() selfTestKmlName] isEqualToString: @"real48gx.kml"]; }), @"new calculator replaces the open one", @"it does not");
+    Check(hasKey, @"key for an empty calculator", @"the menu does not know it");
+    Check(WaitUntil(^BOOL{ return [Backend() isRunning] && CountSavedCalculators() > saved && [[Backend() selfTestKmlName] isEqualToString: @"real48gx.kml"]; }), @"empty calculator replaces the open one", @"it does not");
     if (!CheckOpened())
         return;
     DeclineMemoryRecovery();
@@ -1090,13 +1123,33 @@ static void RunSecond(void)
     if (!CheckOpened())
         return;
     Check(WaitForStack(5, NAN), @"stack of the calculator that came back", StackDescription());
-    RunInEventLoop(^{
-        [[NSDocumentController sharedDocumentController] openDocumentWithContentsOfURL:file display:YES completionHandler:^(NSDocument *document, BOOL wasOpen, NSError *error) { second = document; }];
-    });
-    Check(WaitUntil(^BOOL{ return nil != second; }), @"open a saved calculator", @"it was not opened");
+
+    // Back to the first one with the menu, then to a copy in another folder.
+    NSString *name = [[file lastPathComponent] stringByDeletingPathExtension];
+    NSArray *menu = CalculatorMenu();
+    Check([menu containsObject: name] && [menu[0] hasSuffix: @"*"] && [[menu subarrayWithRange: NSMakeRange([menu count] - 2, 2)] isEqualToArray: @[@"Empty Calculator", @"Choose File…"]],
+          @"menu lists saved calculators", [menu description]);
+    ChooseCalculator(name);
+    Check(WaitUntil(^BOOL{ return [OpenCalculatorName() isEqualToString: name]; }), @"switch to a saved calculator", [CalculatorMenu() description]);
     if (!CheckOpened())
         return;
     Check(WaitForStack(321654987, [kDigits doubleValue]), @"stack of the first calculator", StackDescription());
+    NSURL *elsewhere = [NSURL fileURLWithPath: [NSHomeDirectory() stringByAppendingPathComponent: @"Elsewhere.e48"]];
+    [[NSFileManager defaultManager] copyItemAtURL:file toURL:elsewhere error:NULL];
+    RunInEventLoop(^{
+        [[NSDocumentController sharedDocumentController] openDocumentWithContentsOfURL:elsewhere display:YES completionHandler:^(NSDocument *document, BOOL wasOpen, NSError *error) { second = document; }];
+    });
+    WaitUntil(^BOOL{ return nil != second; });
+    if (!CheckOpened())
+        return;
+    Check([CalculatorMenu() containsObject: @"Elsewhere*"], @"menu lists a calculator from another folder", [CalculatorMenu() description]);
+    ChooseCalculator(name);
+    WaitUntil(^BOOL{ return [OpenCalculatorName() isEqualToString: name]; });
+    if (!CheckOpened())
+        return;
+    Check([CalculatorMenu() containsObject: @"Elsewhere"], @"menu remembers it", [CalculatorMenu() description]);
+    [[NSFileManager defaultManager] removeItemAtURL:elsewhere error:NULL];
+    Check(![CalculatorMenu() containsObject: @"Elsewhere"], @"menu forgets a deleted file", [CalculatorMenu() description]);
     QuitApp();
 }
 

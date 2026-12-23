@@ -51,6 +51,7 @@
 - (void)stop;
 - (BOOL)isRunning;
 - (BOOL)isForeign;
+- (NSString *)skinPath;
 - (NSString *)currentModel;
 
 - (CalcTimer *)timer;

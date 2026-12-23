@@ -38,6 +38,8 @@ enum {
 //    NSArray *filesToOpen;
 }
 - (IBAction)openROM:(id)sender;
+- (IBAction)openEmptyCalculator:(id)sender;
+- (IBAction)switchCalculator:(id)sender;
 - (IBAction)importSkin:(id)sender;
 - (IBAction)showPrinter:(id)sender;
 - (void)importSkinsFrom:(NSString *)path;
@@ -50,7 +52,6 @@ enum {
 - (IBAction)turnOnCalc:(id)sender;
 
 - (KmlLogController *)kmlLogController;
-- (void)populateNewCalcMenu;
 - (void)populateChangeKmlMenu;
 
 - (void)reviewChangesAndQuitEnumeration:(NSNumber *)cont;
