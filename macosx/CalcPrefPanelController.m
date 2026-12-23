@@ -9,6 +9,7 @@
 #import "CalcPrefController.h"
 #import "files.h"
 #import "CalcBackend.h"
+#import "CardImporter.h"
 
 #define PREF_TOOLBAR_ID     @"PREF_PANEL"
 #define PREF_STARTUP_ID     @"Startup"
@@ -53,15 +54,48 @@
     {
         NSArray *filesToOpen = [oPanel URLs];
         NSString *aFile = [[filesToOpen objectAtIndex:0] path];
-        if (IsPort2File(aFile))
+        NSArray *cards = IsPort2File(aFile) ? nil : [CardImporter cardsInFile: aFile];
+        if ([cards count] > 0)
+            [self importCard:[self chooseCard: cards] fromFile:aFile];
+        else if (IsPort2File(aFile))
         {
             if ([self confirmCardChange])
                 [prefModel setPort2Filename: aFile];
         }
         else
             [self showCardError: NSLocalizedString(@"This file is not a memory card.",@"")
-                         detail: NSLocalizedString(@"The image of a card for port 2 has one byte for each nibble, so it is twice as large as the card: 64, 256 or 512 KB, or 1, 2, 4 or 8 MB.",@"")];
+                         detail: NSLocalizedString(@"The image of a card for port 2 has one byte for each nibble, so it is twice as large as the card. Documents of the emulator m48 (.m48) and packed images can be used, too.",@"")];
     }
+}
+
+// Asks which card to use if there are several; nil if none.
+- (MemoryCard *)chooseCard:(NSArray *)cards
+{
+    if ([cards count] < 2)
+        return [cards firstObject];
+    NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+    [alert setMessageText: NSLocalizedString(@"Which card do you want to use in port 2?",@"")];
+    [alert setInformativeText: NSLocalizedString(@"This file contains several cards.",@"")];
+    for (MemoryCard *card in cards)
+        [alert addButtonWithTitle: [NSString stringWithFormat: @"%@ (%lu KB)", [card name], (unsigned long)[card kilobytes]]];
+    [alert addButtonWithTitle: NSLocalizedString(@"Cancel",@"")];
+    const NSInteger index = [alert runModal] - NSAlertFirstButtonReturn;
+    return index >= 0 && index < (NSInteger)[cards count] ? cards[index] : nil;
+}
+
+- (void)importCard:(MemoryCard *)card fromFile:(NSString *)source
+{
+    NSError *error = nil;
+    if (nil == card || ![self confirmCardChange])
+        return;
+    NSString *path = [CardImporter saveCard:card fromFile:source error:&error];
+    if (path)
+    {
+        [prefModel setPort2Writeable: YES];
+        [prefModel setPort2Filename: path];
+    }
+    else
+        [self showCardError:NSLocalizedString(@"The memory card could not be saved.",@"") detail:[error localizedDescription]];
 }
 
 - (void)showCardError:(NSString *)message detail:(NSString *)detail

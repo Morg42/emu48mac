@@ -35,6 +35,7 @@
 //    clipboard  paste and copy numbers through a private clipboard
 //    sound     play tones and measure them
 //    card      create a memory card, attach it and store a number on it
+//    cardimport  use the cards of an m48 document and a packed image
 //    cardagain  expects the number on the card, then removes the card
 //    badskin   change to "missing.kml" next to the open skin, which must fail
 //    import    import skins from a folder and a zip archive and use one
@@ -61,6 +62,7 @@
 #import "CalcPrefPanelController.h"
 #import "CalcView.h"
 #import "files.h"
+#import "CardImporter.h"
 #import "SkinImporter.h"
 #import "sound.h"
 #import "stack.h"
@@ -1298,6 +1300,46 @@ static void RunCard(void)
     QuitApp();
 }
 
+// The runner's cards hold the nibbles i * 7 + i / 256 (port 1) and one more (port 2).
+static BOOL IsTestCard(MemoryCard *card, NSUInteger kilobytes, UINT offset)
+{
+    const BYTE *nibbles = [[card nibbles] bytes];
+    NSUInteger i;
+    if ([card kilobytes] != kilobytes)
+        return NO;
+    for (i = 0; i < [[card nibbles] length]; ++i)
+        if (nibbles[i] != ((i * 7 + i / 256 + offset) & 0xF))
+            return NO;
+    return YES;
+}
+
+static void RunCardImport(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    NSString *folder = [NSHomeDirectory() stringByAppendingPathComponent: @"cards"];
+    NSArray *cards = [CardImporter cardsInFile: [folder stringByAppendingPathComponent: @"old.m48"]];
+    NSArray *packed = [CardImporter cardsInFile: [folder stringByAppendingPathComponent: @"packed.bin"]];
+    NSArray *broken = [CardImporter cardsInFile: [folder stringByAppendingPathComponent: @"short.m48"]];
+    Check(2 == [cards count] && IsTestCard(cards[0], 128, 0) && IsTestCard(cards[1], 256, 1), @"cards of an m48 document", [cards description]);
+    Check(1 == [packed count] && IsTestCard(packed[0], 32, 0), @"packed card image", [packed description]);
+    Check(0 == [broken count], @"damaged document has no cards", [broken description]);
+    if (gFailures)
+        return;
+    __block BOOL same = NO;
+    RunInEventLoop(^{
+        NSString *first = [CardImporter saveCard:cards[1] fromFile:@"/x/old.m48" error:NULL];
+        NSString *second = [CardImporter saveCard:cards[1] fromFile:@"/x/old.m48" error:NULL];
+        CalcPrefController *settings = [[[CalcPrefController alloc] init] autorelease];
+        [settings setPort2Filename: second];
+        same = first && second && ![first isEqualToString: second] && IsPort2File(first) && pbyPort2 && 256 == dwPort2Size
+            && 0 == memcmp(pbyPort2, [[cards[1] nibbles] bytes], [[cards[1] nibbles] length]);
+        [settings setPort2Filename: nil];
+    });
+    Check(same, @"attach an imported card", @"it has other contents");
+}
+
 static void RunCardAgain(void)
 {
     static const MatrixKey eval = {6, 8};
@@ -1455,6 +1497,8 @@ static void RunCardAgain(void)
             RunSound();
         else if ([scenario isEqualToString: @"card"])
             RunCard();
+        else if ([scenario isEqualToString: @"cardimport"])
+            RunCardImport();
         else if ([scenario isEqualToString: @"cardagain"])
             RunCardAgain();
         else if ([scenario isEqualToString: @"badskin"])

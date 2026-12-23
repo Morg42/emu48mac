@@ -15,6 +15,7 @@ import plistlib
 import random
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -139,6 +140,25 @@ def add_skins_to_import(home: Path) -> None:
         archive.writestr("any folder/Picture.bmp", picture)
 
 
+def add_cards_to_import(home: Path) -> None:
+    """A document of the emulator m48 with two cards, one cut short, and a packed card image."""
+    def nibbles(kilobytes: int, offset: int) -> bytes:
+        return bytes((i * 7 + i // 256 + offset) & 0xF for i in range(kilobytes * 2048))
+
+    skin = b"Skins/HP48G/Test.xml"
+    chipset = struct.pack("<iiIII", 0, ord("G"), 128, 128, 256 * 2048).ljust(8632, b"\0")
+    document = b"".join((
+        b"m48 Document 1\xfe\0", struct.pack("<I", len(skin)), skin, struct.pack("<I", len(chipset)), chipset,
+        bytes(128 * 2048), nibbles(128, 0), nibbles(256, 1),
+    ))
+    card = nibbles(32, 0)
+    folder = home / "cards"
+    folder.mkdir()
+    (folder / "old.m48").write_bytes(document)
+    (folder / "short.m48").write_bytes(document[:-1])
+    (folder / "packed.bin").write_bytes(bytes(low | high << 4 for low, high in zip(card[::2], card[1::2])))
+
+
 def cases() -> list[Case]:
     """One full session per skin, plus the skin-independent cases."""
     skins = sorted(p for p in SKINS.iterdir() if p.suffix.lower() == ".kml")
@@ -159,6 +179,7 @@ def cases() -> list[Case]:
         Case("sound", [Launch("sound", first)]),
         Case("sound of the original ROM", [Launch("sound", "{home}/skins/shared.kml")], prepare=add_own_skins),
         Case("copy and paste", [Launch("clipboard", first)]),
+        Case("card import", [Launch("cardimport", first)], prepare=add_cards_to_import, changes_settings=True),
         Case("memory card", [Launch("card", first), Launch("cardagain")], changes_settings=True),
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
         Case("skins without a ROM", [

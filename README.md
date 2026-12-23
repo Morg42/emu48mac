@@ -53,7 +53,8 @@ You can also open `emu48.xcodeproj` in Xcode and run the scheme Emu48.
   Other text arrives as a string.
 - The HP 48GX has a card with 128 KB in port 1, which is part of the saved
   calculator. A second card of up to 4 MB is a file, see Preferences. A new card has
-  to be initialized with the command `PINIT`.
+  to be initialized with the command `PINIT`. Browse… also takes the cards from
+  documents of the emulator m48 (`.m48`).
 - To add a skin made for Emu48, choose File > Import Skin… and select its KML file,
   its folder or the zip archive it came in. Skins for the HP 48GX are supported.
 
@@ -95,6 +96,7 @@ JEMAC skin.
 
 * Import skins with File > Import Skin…
 * Say why a skin cannot be used when changing the appearance.
+* Use memory cards from documents of the emulator m48 and from packed images.
 * Fix creating and choosing a memory card for port 2 in the settings.
 
 ## 1.47.5 (2026-12-23)
