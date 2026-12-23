@@ -809,7 +809,9 @@ VOID WriteToMenuDisplay(LPBYTE a, DWORD d, UINT s)
 
 VOID UpdateAnnunciators(VOID)
 {
-    [SharedView performSelectorOnMainThread:@selector(UpdateAnnunciators) withObject:nil waitUntilDone:YES];
+    RunOnMainThreadSync(^{
+        [SharedView UpdateAnnunciators];
+    });
 }
 
 BYTE GetLineCounterGray(VOID)
@@ -817,7 +819,9 @@ BYTE GetLineCounterGray(VOID)
     BYTE result = 0;
     BYTE *resultPtr = nil;
     NSMutableData *resultData = [[NSMutableData alloc] initWithBytes:&result length:sizeof(result)];
-    [SharedView performSelectorOnMainThread:@selector(GetLineCounter:) withObject:resultData waitUntilDone:YES];
+    RunOnMainThreadSync(^{
+        [SharedView GetLineCounter: resultData];
+    });
     resultPtr = (BYTE *)[resultData bytes];
     if (resultPtr)
         result = *resultPtr;
@@ -827,12 +831,16 @@ BYTE GetLineCounterGray(VOID)
 
 VOID StartDisplayGray(BYTE byInitial)
 {
-    [SharedView performSelectorOnMainThread:@selector(StartDisplay:) withObject:[NSNumber numberWithUnsignedChar:byInitial] waitUntilDone:YES];
+    RunOnMainThreadSync(^{
+        [SharedView StartDisplay: [NSNumber numberWithUnsignedChar: byInitial]];
+    });
 }
 
 VOID StopDisplayGray(VOID)
 {
-    [SharedView performSelectorOnMainThread:@selector(StopDisplay) withObject:nil waitUntilDone:YES];
+    RunOnMainThreadSync(^{
+        [SharedView StopDisplay];
+    });
 }
 
 //################

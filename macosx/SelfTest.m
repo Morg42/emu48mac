@@ -22,7 +22,7 @@
 //    restore  expects the stack left by "save"
 //    resumed  expects the stack left by "resume"
 //    blank    quit a new calculator without using it
-//    second   try to open another calculator, then quit
+//    second   replace the calculator by a new one and by a saved one, then quit
 //    closebutton  close with the window's button, which saves; then click the
 //                 Dock icon and expect the stack left by "resume"
 //    autosave  input while saving periodically, then end without quitting
@@ -1040,31 +1040,63 @@ static void RunResumed(void)
         Check(WaitForStack(5, 321654987), @"second restore keeps stack", StackDescription());
 }
 
-// The engine runs one calculator, so nothing may open another one next to it.
+static NSUInteger CountSavedCalculators(void)
+{
+    NSString *folder = [[[CalcDocument defaultFileURL] path] stringByDeletingLastPathComponent];
+    return [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] count];
+}
+
+// The engine runs one calculator, so another one replaces it.
 static void RunSecond(void)
 {
-    __block BOOL answered = NO;
-    __block BOOL refused = NO;
+    __block NSDocument *second = nil;
+    __block NSError *problem = nil;
     if (!CheckOpened())
         return;
     DeclineMemoryRecovery();
+    CheckInput(@"first calculator:");
 
     // AppKit may ask for this late, after restoring window state.
     RunInEventLoop(^{ [(CalcAppController *)[NSApp delegate] applicationOpenUntitledFile: NSApp]; });
     CheckSingleCalculator(@"late request for a calculator");
 
-    // As when double-clicking a file in the Finder.
+    // As with File > New Calculator.
+    const NSUInteger saved = CountSavedCalculators();
     RunInEventLoop(^{
-        NSString *skin = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent: @"Calculators/real48gx.kml"];
-        [[NSDocumentController sharedDocumentController] openDocumentWithContentsOfURL:[NSURL fileURLWithPath: skin] display:YES completionHandler:^(NSDocument *document, BOOL wasOpen, NSError *error) {
-            refused = nil == document && nil != error;
-            answered = YES;
-        }];
+        NSMenuItem *skin = [[[NSMenuItem alloc] init] autorelease];
+        [skin setRepresentedObject: [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent: @"Calculators/real48gx.kml"]];
+        [[NSDocumentController sharedDocumentController] newDocument: skin];
     });
-    WaitUntil(^BOOL{ return answered; });
-    Check(refused, @"second calculator is refused", @"it was opened");
-    CheckSingleCalculator(@"still one calculator");
-    CheckInput(@"after refusal:");
+    Check(WaitUntil(^BOOL{ return [Backend() isRunning] && [[Backend() selfTestKmlName] isEqualToString: @"real48gx.kml"]; }), @"new calculator replaces the open one", @"it does not");
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    Check(WaitUntil(^BOOL{ return 0 == RPL_Depth(); }), @"new calculator is empty", StackDescription());
+    Check(CountSavedCalculators() == saved + 1, @"replaced calculator is saved", [NSString stringWithFormat: @"%lu files, %lu before", (unsigned long)CountSavedCalculators(), (unsigned long)saved]);
+
+    __block NSURL *file = nil;
+    RunInEventLoop(^{ file = [[(CalcDocumentController *)[NSDocumentController sharedDocumentController] lastCalculatorURL] retain]; });
+
+    // As when double-clicking a file in the Finder: first one that is none, then the first calculator.
+    NSURL *broken = [NSURL fileURLWithPath: [NSHomeDirectory() stringByAppendingPathComponent: @"broken.e48"]];
+    [@"no calculator" writeToURL:broken atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+    TapDigits(@"5");
+    Tap(kKeyEnter);
+    WaitForStack(5, NAN);
+    RunInEventLoop(^{
+        [[NSDocumentController sharedDocumentController] openDocumentWithContentsOfURL:broken display:YES completionHandler:^(NSDocument *document, BOOL wasOpen, NSError *error) { problem = [error retain]; }];
+    });
+    Check(WaitUntil(^BOOL{ return nil != problem && [Backend() isRunning]; }), @"calculator comes back if another cannot be opened", [problem description]);
+    if (!CheckOpened())
+        return;
+    Check(WaitForStack(5, NAN), @"stack of the calculator that came back", StackDescription());
+    RunInEventLoop(^{
+        [[NSDocumentController sharedDocumentController] openDocumentWithContentsOfURL:file display:YES completionHandler:^(NSDocument *document, BOOL wasOpen, NSError *error) { second = document; }];
+    });
+    Check(WaitUntil(^BOOL{ return nil != second; }), @"open a saved calculator", @"it was not opened");
+    if (!CheckOpened())
+        return;
+    Check(WaitForStack(321654987, [kDigits doubleValue]), @"stack of the first calculator", StackDescription());
     QuitApp();
 }
 
@@ -1103,12 +1135,6 @@ static NSDate *SavedDate(void)
     [file getResourceValue:&date forKey:NSURLContentModificationDateKey error:NULL];
     [file release];
     return date;
-}
-
-static NSUInteger CountSavedCalculators(void)
-{
-    NSString *folder = [[[CalcDocument defaultFileURL] path] stringByDeletingLastPathComponent];
-    return [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] count];
 }
 
 // Two saves, because the first one may have started before the call.
@@ -1614,6 +1640,14 @@ static void RunBlank(void)
         [window setAlphaValue: 0];
         [window setIgnoresMouseEvents: YES];
         return window;
+    }));
+    // The emulation draws into the view, so it must have ended before.
+    Method dealloc = class_getInstanceMethod([CalcView class], @selector(dealloc));
+    void (*originalDealloc)(id, SEL) = (void (*)(id, SEL))method_getImplementation(dealloc);
+    method_setImplementation(dealloc, imp_implementationWithBlock(^(CalcView *view) {
+        if ([[CalcBackend sharedBackend] isRunning] && view == [[CalcBackend sharedBackend] calcView])
+            Check(NO, @"emulation ends before its view", @"it still runs");
+        originalDealloc(view, @selector(dealloc));
     }));
     for (Class windowClass in @[[NSWindow class], [NSPanel class]])
         class_replaceMethod(windowClass, @selector(canBecomeKeyWindow), imp_implementationWithBlock(^BOOL(NSWindow *window) { return NO; }), "B@:");

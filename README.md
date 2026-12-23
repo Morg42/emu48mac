@@ -107,6 +107,9 @@ JEMAC skin.
 * Turn on the calculator's alert sign when the battery of the Mac is low.
 * Import skins with File > Import Skin…
 * Say why a skin cannot be used when changing the appearance.
+* A new or opened calculator replaces the open one, which is saved before. Emu48 said
+  that only one can be open.
+* Fix a crash that could happen when closing a calculator.
 * Open calculators saved by Emu48 for Windows and by m48 (`.m48`). They are saved as
   a new calculator; the original file stays as it is.
 * Use memory cards from documents of the emulator m48 and from packed images.

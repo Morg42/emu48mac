@@ -26,6 +26,7 @@ static NSString * const kLastCalculator = @"LastCalculator";
 @end
 
 @implementation CalcDocument {
+    BOOL isStopped;
     bool mustClose;
     NSTimer *autoSaveTimer;
 }
@@ -121,14 +122,23 @@ static NSString * const kLastCalculator = @"LastCalculator";
 
 - (void)dealloc
 {
-    [self stopAutoSave];
-    [[CalcBackend sharedBackend] stop];
+    [self stopCalculator];
     [super dealloc];
 }
 
-- (void)close
+// Ends the emulation once. Later the engine may belong to another calculator.
+- (void)stopCalculator
 {
     [self stopAutoSave];
+    if (!isStopped)
+        [[CalcBackend sharedBackend] stop];
+    isStopped = YES;
+}
+
+// The emulation draws into the window, so it ends first.
+- (void)close
+{
+    [self stopCalculator];
     [super close];
 }
 
@@ -270,10 +280,8 @@ static NSString * const kLastCalculator = @"LastCalculator";
     [super saveToURL:absoluteURL ofType:aType forSaveOperation:saveOperation completionHandler:^(NSError *errorOrNil) {
         if (errorOrNil == nil) {
             [self updateChangeCount: NSChangeDone];
-            if(self->mustClose) {
-                [[CalcBackend sharedBackend] stop];
+            if(self->mustClose)
                 [self close];
-            }
         }
         self->mustClose = false;
         if(completionHandler)
@@ -415,34 +423,22 @@ static NSString * const kLastCalculator = @"LastCalculator";
 // Overriding newDocument: to implement new document from stationery
 - (IBAction)newDocument:(id)sender
 {
-    NSString *path = nil;
-    NSError *err = nil;
-    if ([sender respondsToSelector: @selector(representedObject)])
-    {
-        path = [sender representedObject];
-    }
-    if (path)
-    {
-        CalcDocument * doc = [self openDocumentWithContentsOfURL:[NSURL fileURLWithPath: path] display:YES error:&err];
-        //id doc = [self makeUntitledDocumentOfType:@"com.dw.emu48-state" error:&err];
-        if (nil == doc && [CalcPrefController isMissingRomError: err])
+    NSString *path = [sender respondsToSelector: @selector(representedObject)] ? [sender representedObject] : nil;
+    if (nil == path)
+        return;
+    [self openDocumentWithContentsOfURL:[NSURL fileURLWithPath: path] display:YES completionHandler:^(NSDocument *document, BOOL wasOpen, NSError *error) {
+        if (document)
+            [document setFileType: [CalcDocument stateFileType]];
+        else if ([CalcPrefController isMissingRomError: error])
+            [self presentError: error];
+        else if (error && !([[error domain] isEqualToString: NSCocoaErrorDomain] && NSUserCancelledError == [error code]))
         {
-            [self presentError: err];
+            NSString *reason = [error localizedFailureReason] ?: [error localizedDescription];
+            NSString *text = [NSString stringWithFormat: NSLocalizedString(@"The document “%@” could not be opened.",@""), [path lastPathComponent]];
+            [self presentError: [NSError errorWithDomain:[error domain] code:[error code] userInfo:@{
+                NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@ %@", text, reason], NSLocalizedFailureReasonErrorKey: reason}]];
         }
-        else if (nil == doc && err)
-        {
-            NSMutableDictionary *userInfo = [NSMutableDictionary dictionary];
-            [userInfo setObject:[[NSString stringWithFormat: NSLocalizedString(@"The document “%@” could not be opened.",@""), [path lastPathComponent]] stringByAppendingFormat: @" %@", [err localizedFailureReason]] forKey:NSLocalizedDescriptionKey];
-
-            [userInfo setObject:[err localizedFailureReason]
-                         forKey:NSLocalizedFailureReasonErrorKey];
-
-            NSError *untitledDocError = [NSError errorWithDomain:[err domain] code:[err code] userInfo:userInfo];
-            [self presentError: untitledDocError];
-        }
-        if (doc)
-            doc.fileType = [CalcDocument stateFileType];
-    }
+    }];
 }
 
 // The .kml extension collides system-wide with Apple/Google's public.kml /
@@ -501,16 +497,50 @@ static NSString * const kLastCalculator = @"LastCalculator";
         NSLocalizedRecoverySuggestionErrorKey: NSLocalizedString(@"Close the open calculator first, then try again.",@"")}];
 }
 
+// Saves and closes the open calculator, if there is one, and tells whether that
+// was done; without automatic saving the user may cancel it.
+- (void)closeCalculatorThen:(void (^)(BOOL closed))next
+{
+    NSDocument *open = [[self documents] firstObject];
+    if (open)
+        [open canCloseDocumentWithDelegate:self shouldCloseSelector:@selector(document:shouldClose:contextInfo:) contextInfo:[next copy]];
+    else
+        next(YES);
+}
+
+- (void)document:(NSDocument *)document shouldClose:(BOOL)shouldClose contextInfo:(void *)contextInfo
+{
+    void (^next)(BOOL closed) = contextInfo;
+    if (shouldClose && [[self documents] containsObject: document])
+        [document close];
+    next(shouldClose);
+    [next release];
+}
+
+// Another calculator replaces the open one, which comes back if that fails.
 - (void)openDocumentWithContentsOfURL:(NSURL *)url display:(BOOL)displayDocument
                     completionHandler:(void (^)(NSDocument *document, BOOL documentWasAlreadyOpen, NSError *error))completionHandler
 {
-    NSError *error = [self errorForOpeningURL: url];
-    if (nil == error)
-        [self offerCardOfFile: [url path]];
-    if (error)
-        completionHandler(nil, NO, error);
-    else
+    if ([self documentForURL: url])
+    {
         [super openDocumentWithContentsOfURL:url display:displayDocument completionHandler:completionHandler];
+        return;
+    }
+    const BOOL isReplacing = [[self documents] count] > 0;
+    [self closeCalculatorThen: ^(BOOL closed) {
+        if (!closed)
+        {
+            completionHandler(nil, NO, [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]);
+            return;
+        }
+        NSURL *previous = isReplacing ? [self lastCalculatorURL] : nil;
+        [self offerCardOfFile: [url path]];
+        [super openDocumentWithContentsOfURL:url display:displayDocument completionHandler:^(NSDocument *document, BOOL wasOpen, NSError *error) {
+            completionHandler(document, wasOpen, error);
+            if (nil == document && previous)
+                [super openDocumentWithContentsOfURL:previous display:YES completionHandler:^(NSDocument *again, BOOL isOpen, NSError *problem) {}];
+        }];
+    }];
 }
 
 - (id)openDocumentWithContentsOfURL:(NSURL *)absoluteURL display:(BOOL)displayDocument error:(NSError **)aOutError
