@@ -12,10 +12,10 @@ An HP 48GX calculator for the Mac, with a debugger. This is a Cocoa port of
 
 ## Version numbers
 
-The first two numbers are the version of Emu48 for Windows whose emulator core
-this app contains, the last one counts the Mac releases based on it. So 1.47.2 is
-the second Mac release with the core of Emu48 1.47. Single fixes from later Windows
-versions are listed in the changelog.
+The first two numbers are the version of Emu48 for Windows up to which this app
+contains the changes for the HP 48GX, the last one counts the Mac releases based on
+it. So 1.68.0 is the first Mac release on the level of Emu48 1.68. Changes for other
+calculators are not included.
 
 ## Install
 
@@ -97,7 +97,7 @@ JEMAC skin.
 
 # Changelog
 
-## 1.47.6 (not released yet)
+## 1.68.0 (not released yet)
 
 * Add a serial port: Calc > Serial Port connects the calculator to a serial port of the
   Mac, such as a USB converter with the cable of a real HP 48.
