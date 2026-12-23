@@ -34,6 +34,7 @@
 //              meanwhile
 //    clipboard  paste and copy numbers through a private clipboard
 //    sound     play tones and measure them
+//    battery   warn about a low battery and stop when it is charged
 //    serial    send and receive text; the runner sends it back reversed
 //    kermitsend, kermitreceive  transfer a variable between two calculators
 //    card      create a memory card, attach it and store a number on it
@@ -1175,6 +1176,38 @@ static void RunUnsaved(void)
     Check(nil == SavedDate() && 0 == CountSavedCalculators(), @"no periodic save", @"a file was written");
 }
 
+#pragma mark - Battery
+
+extern NSTimeInterval batteryCheckInterval;
+
+static BOOL WaitForAlertSign(BOOL on)
+{
+    return WaitUntil(^BOOL{ return on == (0 != (Chipset.IORam[0x0B] & 8)); });
+}
+
+static void RunBattery(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    CheckInput(@"with a good battery:");
+    Check(WaitForAlertSign(NO), @"no warning", @"the alert sign is on");
+    batteryCheckInterval = 0;
+    [[NSUserDefaults standardUserDefaults] setVolatileDomain:@{@"SimulateLowBattery": @YES} forName:NSArgumentDomain];
+    TapDigits(@"5");
+    Tap(kKeyEnter);
+    Check(WaitForAlertSign(YES), @"warning about a low battery", @"the alert sign is off");
+    Check(WaitForStack(5, 321654987), @"input with a low battery", StackDescription());
+    [[NSUserDefaults standardUserDefaults] setVolatileDomain:@{} forName:NSArgumentDomain];
+    Tap(kKeyRightShift);
+    Tap(kKeyOn);
+    WaitForDisplay(NO);
+    WaitUntilIdle();
+    Tap(kKeyOn);
+    Check(WaitForAlertSign(NO), @"no warning with a charged battery", @"the alert sign stays on");
+}
+
+
 #pragma mark - Serial port
 
 static NSString *RunProgram(NSString *program)
@@ -1589,6 +1622,8 @@ static void RunBlank(void)
             RunClipboard();
         else if ([scenario isEqualToString: @"sound"])
             RunSound();
+        else if ([scenario isEqualToString: @"battery"])
+            RunBattery();
         else if ([scenario isEqualToString: @"serial"])
             RunSerial();
         else if ([scenario isEqualToString: @"kermitsend"])

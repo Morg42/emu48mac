@@ -99,6 +99,7 @@ JEMAC skin.
 
 * Add a serial port: Calc > Serial Port connects the calculator to a serial port of the
   Mac, such as a USB converter with the cable of a real HP 48.
+* Turn on the calculator's alert sign when the battery of the Mac is low.
 * Import skins with File > Import Skin…
 * Say why a skin cannot be used when changing the appearance.
 * Open calculators saved by Emu48 for Windows and by m48 (`.m48`). They are saved as

@@ -1043,7 +1043,20 @@ VOID ReadIO(BYTE *a, DWORD d, DWORD s, BOOL bUpdate)
 		case 0x05: *a = (Chipset.crc>> 4)&0xF; break;
 		case 0x06: *a = (Chipset.crc>> 8)&0xF; break;
 		case 0x07: *a = (Chipset.crc>>12)&0xF; break;
-		case 0x08: *a = 0; break;
+		case 0x08: // LPD
+			// LB2 and LB1 not emulated, must be 0
+			GetBatteryState(&bLBI,&bVLBI);	// get battery state
+
+			// check if battery states enabled
+			bLBI  = bLBI  && ((Chipset.IORam[LPE] & ELBI)  != 0);
+			bVLBI = bVLBI && ((Chipset.IORam[LPE] & EVLBI) != 0);
+
+			// set IO bits
+			IOBit(LPD,LB0,bLBI);
+			IOBit(LPD,VLBI,bVLBI);
+			IOBit(SRQ1,VSRQ,bVLBI);
+			*a = Chipset.IORam[d];
+			break;
 		case 0x09: // LPE
 			*a = Chipset.IORam[d];
 			if (bUpdate)
