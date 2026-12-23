@@ -13,6 +13,7 @@
 		CE4BF5381050ED7A00BE4206 /* CalcDebugPanelController.m in Sources */ = {isa = PBXBuildFile; fileRef = CE4BF5371050ED7A00BE4206 /* CalcDebugPanelController.m */; };
 		CE48AA062F00000100E48001 /* hptext.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA052F00000100E48001 /* hptext.m */; };
 		CE48AA042F00000100E48001 /* sound.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA032F00000100E48001 /* sound.m */; };
+		CE48AA0C2F00000100E48001 /* chipsetfile.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA0B2F00000100E48001 /* chipsetfile.m */; };
 		CE48AA0A2F00000100E48001 /* CardImporter.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA092F00000100E48001 /* CardImporter.m */; };
 		CE48AA082F00000100E48001 /* SkinImporter.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA072F00000100E48001 /* SkinImporter.m */; };
 		CE48AA022F00000100E48001 /* SelfTest.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA012F00000100E48001 /* SelfTest.m */; };
@@ -105,6 +106,7 @@
 		CE4BF5371050ED7A00BE4206 /* CalcDebugPanelController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CalcDebugPanelController.m; sourceTree = "<group>"; };
 		CE48AA052F00000100E48001 /* hptext.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = hptext.m; sourceTree = "<group>"; };
 		CE48AA032F00000100E48001 /* sound.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = sound.m; sourceTree = "<group>"; };
+		CE48AA0B2F00000100E48001 /* chipsetfile.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = chipsetfile.m; sourceTree = "<group>"; };
 		CE48AA092F00000100E48001 /* CardImporter.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CardImporter.m; sourceTree = "<group>"; };
 		CE48AA072F00000100E48001 /* SkinImporter.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SkinImporter.m; sourceTree = "<group>"; };
 		CE48AA012F00000100E48001 /* SelfTest.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SelfTest.m; sourceTree = "<group>"; };
@@ -390,6 +392,7 @@
 				CEB8E6AD103F01A30023F4DB /* external.h */,
 				CEB8E6AE103F01A30023F4DB /* external.m */,
 				CE48AA032F00000100E48001 /* sound.m */,
+				CE48AA0B2F00000100E48001 /* chipsetfile.m */,
 				CE48AA052F00000100E48001 /* hptext.m */,
 				CEB14C340F7C7090006F561E /* files.h */,
 				CEB14C330F7C7090006F561E /* files.m */,
@@ -568,6 +571,7 @@
 				CE48AA082F00000100E48001 /* SkinImporter.m in Sources */,
 				CE48AA0A2F00000100E48001 /* CardImporter.m in Sources */,
 				CE48AA042F00000100E48001 /* sound.m in Sources */,
+				CE48AA0C2F00000100E48001 /* chipsetfile.m in Sources */,
 				CE48AA062F00000100E48001 /* hptext.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

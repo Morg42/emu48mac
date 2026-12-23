@@ -34,6 +34,7 @@ enum {
 + (NSString *)userCalculatorsPath;
 + (NSString *)pathForCalculatorFile:(NSString *)aName;
 + (NSString *)pathForSharedFile:(NSString *)aName;
++ (NSString *)pathForSkin:(NSString *)aName;
 + (NSError *)errorForMissingRom:(NSString *)aName;
 + (BOOL)isMissingRomError:(NSError *)aError;
 

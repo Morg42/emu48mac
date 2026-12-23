@@ -25,6 +25,7 @@ extern BOOL IsDataPacked(VOID *pMem, DWORD dwSize);
 @interface CalcState : NSObject
 {
     KmlParseResult *kml;
+    BOOL isForeign;
 }
 - (id)initWithKml:(NSString *)kmlPath error:(NSError **)outError;
 - (id)initWithFile:(NSString *)aStateFile error:(NSError **)outError;
@@ -32,6 +33,9 @@ extern BOOL IsDataPacked(VOID *pMem, DWORD dwSize);
 - (BOOL)setKmlFileWithStop:(NSString *)aFilename error:(NSError **)outError;
 - (BOOL)saveAs:(NSString *)aStateFile error:(NSError **)outError;
 - (KmlParseResult *)kml;
+// Whether the calculator comes from a file of another emulator. Its file must not
+// be replaced, because that emulator could not read it any more.
+- (BOOL)isForeign;
 @end
 
 @interface CalcBackup : NSObject

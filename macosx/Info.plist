@@ -36,6 +36,8 @@
 			<array>
 				<string>e48</string>
 				<string>E48</string>
+				<string>m48</string>
+				<string>M48</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
 			<string>XStt</string>
@@ -287,6 +289,8 @@
 				<array>
 					<string>e48</string>
 					<string>E48</string>
+					<string>m48</string>
+					<string>M48</string>
 				</array>
 				<key>public.mime-type</key>
 				<array>

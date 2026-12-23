@@ -50,6 +50,7 @@
 - (void)run;
 - (void)stop;
 - (BOOL)isRunning;
+- (BOOL)isForeign;
 - (NSString *)currentModel;
 
 - (CalcTimer *)timer;

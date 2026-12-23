@@ -159,6 +159,11 @@ CalcBackend *gSharedCalcBackend = nil;
     return isRunning;
 }
 
+- (BOOL)isForeign
+{
+    return [state isForeign];
+}
+
 - (NSString *)currentModel
 {
     return [NSString stringWithFormat:@"%c", cCurrentRomType];

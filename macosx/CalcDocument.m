@@ -10,6 +10,7 @@
 #import "CalcDocument.h"
 #import "CalcAppController.h"
 #import "CalcPrefController.h"
+#import "CardImporter.h"
 #import "CalcBackend.h"
 #import "CalcView.h"
 #import "rawlcd.h"
@@ -131,6 +132,14 @@ static NSString * const kLastCalculator = @"LastCalculator";
     [super close];
 }
 
+
+- (void)makeWindowControllers
+{
+    // Without a file it is saved as a new calculator.
+    if ([[CalcBackend sharedBackend] isForeign])
+        [self setFileURL: nil];
+    [super makeWindowControllers];
+}
 
 - (NSString *)windowNibName
 {
@@ -428,7 +437,38 @@ static NSString * const kLastCalculator = @"LastCalculator";
     NSString *extension = [[absoluteURL pathExtension] lowercaseString];
     if ([extension isEqualToString: @"kml"])
         return @"com.dw.emu48-kml";
+    if ([extension isEqualToString: @"m48"])
+        return @"com.dw.emu48-state-e48";
     return [super typeForContentsOfURL:absoluteURL error:outError];
+}
+
+// The calculator of an m48 document may have used a card in port 2.
+- (void)offerCardOfFile:(NSString *)path
+{
+    if (![[[path pathExtension] lowercaseString] isEqualToString: @"m48"])
+        return;
+    for (MemoryCard *card in [CardImporter cardsInFile: path])
+    {
+        if (![[card name] isEqualToString: @"Port 2"])
+            continue;
+        NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+        [alert setMessageText: NSLocalizedString(@"Also use the card of this calculator?",@"")];
+        [alert setInformativeText: [NSString stringWithFormat: NSLocalizedString(@"This calculator has a card with %lu KB in port 2. It replaces the card that is chosen in the preferences.",@""), (unsigned long)[card kilobytes]]];
+        [alert addButtonWithTitle: NSLocalizedString(@"Use Card",@"")];
+        [alert addButtonWithTitle: NSLocalizedString(@"Without Card",@"")];
+        if (NSAlertFirstButtonReturn != [alert runModal])
+            return;
+        NSError *error = nil;
+        NSString *file = [CardImporter saveCard:card fromFile:path error:&error];
+        CalcPrefController *settings = [[[CalcPrefController alloc] init] autorelease];
+        if (file)
+        {
+            [settings setPort2Writeable: YES];
+            [settings setPort2Filename: file];
+        }
+        else
+            [self presentError: error];
+    }
 }
 
 // The engine (CalcBackend) runs a single calculator; loading another one would
@@ -447,6 +487,8 @@ static NSString * const kLastCalculator = @"LastCalculator";
                     completionHandler:(void (^)(NSDocument *document, BOOL documentWasAlreadyOpen, NSError *error))completionHandler
 {
     NSError *error = [self errorForOpeningURL: url];
+    if (nil == error)
+        [self offerCardOfFile: [url path]];
     if (error)
         completionHandler(nil, NO, error);
     else
@@ -462,6 +504,7 @@ static NSString * const kLastCalculator = @"LastCalculator";
             *aOutError = outError;
         return nil;
     }
+    [self offerCardOfFile: [absoluteURL path]];
     id doc = [super openDocumentWithContentsOfURL:absoluteURL display:displayDocument error:&outError];
     if (aOutError)
         *aOutError = outError;
@@ -566,7 +609,7 @@ static NSString * const kLastCalculator = @"LastCalculator";
 - (void)noteNewRecentDocument:(NSDocument *)aDocument
 {
     NSString *type = [aDocument fileType];
-    if ([type hasPrefix: @"com.dw.emu48-state"])
+    if ([type hasPrefix: @"com.dw.emu48-state"] && [aDocument fileURL])
     {
         [[NSUserDefaults standardUserDefaults] setObject:[[aDocument fileURL] path] forKey:kLastCalculator];
         [super noteNewRecentDocument: aDocument];

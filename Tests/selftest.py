@@ -28,15 +28,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "Tools"))
+from otherfiles import m48_file, windows_file  # noqa: E402
 from xcode import ROOT, app_path, build  # noqa: E402
 
 DERIVED_DATA = Path.home() / "Library/Caches/emu48-selftest"
 APP = app_path(DERIVED_DATA)
 APP_WITHOUT_ROM = DERIVED_DATA / "without-rom/Emu48.app"
+BUNDLE_ID = "io.github.morg42.emu48.selftest"
 INFO_PLIST = DERIVED_DATA / "SelfTest-Info.plist"
 TEST_BUILD = (
     f"INFOPLIST_FILE={INFO_PLIST}",
-    "PRODUCT_BUNDLE_IDENTIFIER=io.github.morg42.emu48.selftest",
+    f"PRODUCT_BUNDLE_IDENTIFIER={BUNDLE_ID}",
     "GCC_PREPROCESSOR_DEFINITIONS=$(inherited) EMU48_SELFTEST=1",
 )
 RUN_TIMEOUT = 90
@@ -50,13 +52,15 @@ ROM = SKINS / "ROM.48G"
 class Launch:
     """One start of the test app; without a document it opens what a user would see.
 
-    settings override the app's preferences for this start only.
+    settings override the app's preferences for this start only. prepare changes
+    the home folder before; its AssertionError is a failed check.
     """
 
     scenario: str
     document: str | None = None
     stalls: bool = False
     settings: dict[str, str] = field(default_factory=dict)
+    prepare: Callable[[Path], None] | None = None
 
 
 @dataclass
@@ -159,6 +163,22 @@ def add_cards_to_import(home: Path) -> None:
     (folder / "packed.bin").write_bytes(bytes(low | high << 4 for low, high in zip(card[::2], card[1::2])))
 
 
+def write_foreign_files(home: Path) -> None:
+    """The calculator in state.e48 as saved by other emulators."""
+    state = home / "Library/Application Support/Emu48/States/state.e48"
+    (home / "windows.e48").write_bytes(windows_file(state))
+    (home / "old.m48").write_bytes(m48_file(state, bytes(i % 7 for i in range(128 * 2048))))
+    for name in ("windows.e48", "old.m48"):
+        (home / f"{name}.copy").write_bytes((home / name).read_bytes())
+
+
+def check_foreign_files(home: Path) -> None:
+    """The app must not save into files of other emulators, but into a new one."""
+    for name in ("windows.e48", "old.m48"):
+        assert (home / name).read_bytes() == (home / f"{name}.copy").read_bytes(), f"{name} was changed"
+    assert (home / "Library/Application Support/Emu48/States/state 2.e48").exists(), "no new file was saved"
+
+
 def cases() -> list[Case]:
     """One full session per skin, plus the skin-independent cases."""
     skins = sorted(p for p in SKINS.iterdir() if p.suffix.lower() == ".kml")
@@ -180,6 +200,11 @@ def cases() -> list[Case]:
         Case("sound of the original ROM", [Launch("sound", "{home}/skins/shared.kml")], prepare=add_own_skins),
         Case("copy and paste", [Launch("clipboard", first)]),
         Case("card import", [Launch("cardimport", first)], prepare=add_cards_to_import, changes_settings=True),
+        Case("files of other emulators", [
+            Launch("save", first), Launch("foreign", "{home}/windows.e48", prepare=write_foreign_files),
+            Launch("restore", prepare=check_foreign_files),
+            Launch("foreigncard", "{home}/old.m48"), Launch("restore", prepare=check_foreign_files),
+        ], changes_settings=True),
         Case("memory card", [Launch("card", first), Launch("cardagain")], changes_settings=True),
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
         Case("skins without a ROM", [
@@ -249,10 +274,29 @@ def run_case(case: Case) -> Result:
         if case.prepare:
             case.prepare(home)
         for launch in case.launches:
+            try:
+                if launch.prepare:
+                    launch.prepare(home)
+            except AssertionError as error:
+                lines.append(f"FAIL {launch.scenario}: {error}")
+                break
             lines += run_launch(launch, home, case.reopens, case.app)
             if any(line.startswith("FAIL") for line in lines):
                 break
     return Result(case.name, lines)
+
+
+def run_settings_case(case: Case) -> Result:
+    """Run a case without a card in the settings before and after it."""
+    def forget_card() -> None:
+        for setting in ("Port2Filename", "Port2Writeable"):
+            subprocess.run(["defaults", "delete", BUNDLE_ID, setting], capture_output=True)
+
+    forget_card()
+    try:
+        return run_case(case)
+    finally:
+        forget_card()
 
 
 def check_app_unchanged() -> Result:
@@ -291,7 +335,7 @@ def main() -> int:
         build_app()
     with ThreadPoolExecutor(PARALLEL_RUNS) as pool:
         results = list(pool.map(run_case, [case for case in cases() if not case.changes_settings]))
-    results += [run_case(case) for case in cases() if case.changes_settings]
+    results += [run_settings_case(case) for case in cases() if case.changes_settings]
     results.append(check_app_unchanged())
 
     for result in results:

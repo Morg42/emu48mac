@@ -405,6 +405,19 @@ USERDEFAULTS_ACCESSOR_INT(WaveBeep)
     return [self pathForFile:aName inFolders:@[[[NSFileManager defaultManager] currentDirectoryPath]]] ?: [self pathForSharedFile: aName];
 }
 
+// Skin of a saved calculator, which may come from another computer: the same file,
+// else one with the same name, else the skin that comes with the app.
++ (NSString *)pathForSkin:(NSString *)aName
+{
+    NSString *name = [[[aName stringByReplacingOccurrencesOfString:@"\\" withString:@"/"] lastPathComponent] stringByDeletingPathExtension];
+    NSString *file = [name stringByAppendingPathExtension: @"kml"];
+    return [self pathForCalculatorFile: aName]
+        ?: [self pathForSharedFile: file]
+        ?: [self pathForSharedFile: [name stringByAppendingPathComponent: file]]
+        ?: [self pathForSharedFile: @"JEMAC.KML"]
+        ?: aName;
+}
+
 // Tells the user which ROM file is missing and offers to open its folder.
 + (NSError *)errorForMissingRom:(NSString *)aName
 {

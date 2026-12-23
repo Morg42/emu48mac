@@ -96,7 +96,10 @@ JEMAC skin.
 
 * Import skins with File > Import Skin…
 * Say why a skin cannot be used when changing the appearance.
+* Open calculators saved by Emu48 for Windows and by m48 (`.m48`). They are saved as
+  a new calculator; the original file stays as it is.
 * Use memory cards from documents of the emulator m48 and from packed images.
+* Open a saved calculator with the default skin if its own skin is missing.
 * Fix creating and choosing a memory card for port 2 in the settings.
 
 ## 1.47.5 (2026-12-23)

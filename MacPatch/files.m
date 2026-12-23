@@ -12,6 +12,8 @@
 #import "DEBUGGER.H"
 #import "I28F160.H"
 #import "files.h"
+#import "chipsetfile.h"
+#import "CalcPrefController.h"
 #import <sys/stat.h>
 #import <sys/mman.h>
 #import <fcntl.h>
@@ -23,6 +25,7 @@ static BYTE pbySignatureB[16] = "Emu39 Document\xFE";
 static BYTE pbySignatureE[16] = "Emu48 Document\xFE";
 static BYTE pbySignatureW[16] = "Win48 Document\xFE";
 static BYTE pbySignatureV[16] = "Emu49 Document\xFE";
+static BYTE pbySignatureM[16] = "m48 Document 1\xFE";
 
 BYTE   cCurrentRomType = 0;					// Model -> hardware
 UINT   nCurrentClass = 0;					// Class -> derivate
@@ -30,6 +33,7 @@ UINT   nCurrentClass = 0;					// Class -> derivate
 LPBYTE pbyRom = NULL;
 DWORD  dwRomSize = 0;
 WORD   wRomCrc = 0;							// fingerprint of patched ROM
+static WORD wPlainRomCrc = 0;				// fingerprint of the ROM without patches
 
 LPBYTE pbyPort2 = NULL;
 BOOL   bPort2Writeable = FALSE;
@@ -349,6 +353,7 @@ BOOL MapRom(LPCTSTR szFilename)
                 {
                     pbyRom = (LPBYTE)rom;
                     UnpackRom();
+                    CrcRom(&wPlainRomCrc);
                     result = YES;
                 }
             } while(NO);
@@ -892,6 +897,8 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 
 	// Open file
 	hFile = CreateFile([aStateFile UTF8String], GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE)		// read only, or on a read only disk
+		hFile = CreateFile([aStateFile UTF8String], GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
 	{
         errDesc = NSLocalizedString(@"Calculator state file could not be opened because the file is missing or already loaded in another instance of Emu48.",@"");
@@ -928,6 +935,13 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
                 }
             }
             break;
+        case 'm':
+            if (0 == memcmp(pbyFileSignature, pbySignatureM, 14))
+            {
+                isForeign = YES;
+                break;
+            }
+            // no document of m48
         default:
             errDesc = NSLocalizedString(@"Calculator state file could not be opened because the file is not a valid document.",@"");
             errReason = NSLocalizedString(@"This file is not a valid document.",@"");
@@ -960,21 +974,19 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 	// read chipset size inside file
 	lBytesRead = (unsigned int)read(hFile, &lSizeofChipset, sizeof(lSizeofChipset));
 	if (lBytesRead != sizeof(lSizeofChipset)) goto read_err;
-	if (lSizeofChipset <= sizeof(Chipset))	// actual or older chipset version
+	if (lSizeofChipset == sizeof(Chipset) && !isForeign)
 	{
-		// read chipset content
-		ZeroMemory(&Chipset,sizeof(Chipset));	// init chipset
 		lBytesRead = (unsigned int)read(hFile, &Chipset, lSizeofChipset);
 	}
-	else									// newer chipset version
+	else									// written by another emulator
 	{
-		// read my used chipset content
-		lBytesRead = (unsigned int)read(hFile, &Chipset, sizeof(Chipset));
-        
-		// skip rest of chipset
-        lseek(hFile, lSizeofChipset-sizeof(Chipset), SEEK_CUR);
-        //		SetFilePointer(hFile, lSizeofChipset-sizeof(Chipset), NULL, FILE_CURRENT);
-		lSizeofChipset = sizeof(Chipset);
+		BYTE pbyChipset[sizeof(Chipset)];
+		if (lSizeofChipset > sizeof(pbyChipset)) goto unknown_layout;
+		lBytesRead = (unsigned int)read(hFile, pbyChipset, lSizeofChipset);
+		if (!ConvertChipset(pbyChipset, lSizeofChipset, &Chipset)) goto unknown_layout;
+		if ('G' == Chipset.type || 'S' == Chipset.type)
+			Chipset.Port2Size = 0;			// the card in port 2 is a file here
+		isForeign = YES;
 	}
 	Chipset.Port0 = NULL;					// delete invalid port pointers
 	Chipset.Port1 = NULL;
@@ -995,7 +1007,8 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
         BOOL bOK = NO;
 		if (kmlPath[0])				// KML file name
 		{
-			bOK = [self setKmlFile:[NSString stringWithUTF8String: kmlPath] error:outError];
+			NSString *skin = [NSString stringWithUTF8String: kmlPath] ?: @"";
+			bOK = [self setKmlFile:[CalcPrefController pathForSkin: skin] error:outError];
 			bOK = bOK && (cCurrentRomType == Chipset.type);
             //			if (bOK) break;
             
@@ -1094,7 +1107,8 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 
 	RomSwitch(Chipset.Bank_FF);				// reload ROM view of HP49G and map memory
 
-	if (Chipset.wRomCrc != wRomCrc)		// ROM changed
+	// ROM changed; the patches do not matter
+	if (Chipset.wRomCrc != wRomCrc && Chipset.wRomCrc != wPlainRomCrc)
 	{
 		CpuReset();
 		Chipset.Shutdn = FALSE;				// automatic restart
@@ -1107,6 +1121,10 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
     close(hFile);
 	return self;
 
+unknown_layout:
+    errDesc = NSLocalizedString(@"Calculator state file could not be opened because the file is for an unknown version of Emu48.",@"");
+    errReason = NSLocalizedString(@"This file is for an unknown version of Emu48.",@"");
+    goto restore;
 read_err:
     errDesc = NSLocalizedString(@"Calculator state file could not be opened because the file is truncated.",@"");
     errReason = NSLocalizedString(@"This file is truncated, and cannot be loaded.",@"");
@@ -1234,6 +1252,11 @@ restore:
 - (KmlParseResult *)kml
 {
     return kml;
+}
+
+- (BOOL)isForeign
+{
+    return isForeign;
 }
 @end
 

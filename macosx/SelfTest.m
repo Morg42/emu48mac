@@ -37,6 +37,8 @@
 //    card      create a memory card, attach it and store a number on it
 //    cardimport  use the cards of an m48 document and a packed image
 //    cardagain  expects the number on the card, then removes the card
+//    foreign   expects the stack left by "save" from a file of another emulator
+//    foreigncard  the same, with an attached card
 //    badskin   change to "missing.kml" next to the open skin, which must fail
 //    import    import skins from a folder and a zip archive and use one
 //    imported  expects the imported skin after a restart
@@ -1152,109 +1154,6 @@ static void RunUnsaved(void)
     Check(nil == SavedDate() && 0 == CountSavedCalculators(), @"no periodic save", @"a file was written");
 }
 
-static void RunBadSkin(void)
-{
-    if (!CheckOpened())
-        return;
-    DeclineMemoryRecovery();
-    CheckInput(@"before a failed skin change:");
-    BOOL returned = RunInEventLoop(^{
-        NSString *folder = [[Backend() selfTestKmlPath] stringByDeletingLastPathComponent];
-        NSMenuItem *item = [[[NSMenuItem alloc] init] autorelease];
-        [item setRepresentedObject: [folder stringByAppendingPathComponent: @"missing.kml"]];
-        [Backend() changeKml: item];
-    });
-    Check(returned, @"failed skin change", @"main thread hangs");
-    Check(1 == gAlerts && [gExpectedAlert containsString: @"MISSING.ROM"], @"alert about the failed skin change", gExpectedAlert ?: @"none");
-    Check(WaitForStack(321654987, [kDigits doubleValue]), @"failed skin change keeps stack", StackDescription());
-    Tap(KeyForDigit('5'));
-    Tap(kKeyEnter);
-    Check(WaitForStack(5, 321654987), @"input after a failed skin change", StackDescription());
-}
-
-// The skin cannot be opened and the alert about it contains all texts.
-static void CheckRefusedRom(NSArray *texts)
-{
-    BOOL shown = WaitUntil(^BOOL{ return nil != gExpectedAlert; });
-    if (!Check(shown, @"alert about the ROM", @"none was shown"))
-        return;
-    for (NSString *text in texts)
-        Check([gExpectedAlert containsString: text], [@"alert says " stringByAppendingString: text], gExpectedAlert);
-    Check(1 == gAlerts, @"one alert", [NSString stringWithFormat: @"%d alerts", gAlerts]);
-    Check(![Backend() isRunning], @"no calculator without a ROM", @"one is running");
-}
-
-static void RunImport(void)
-{
-    if (!CheckOpened())
-        return;
-    DeclineMemoryRecovery();
-    CheckInput(@"before the import:");
-    NSString *source = [NSHomeDirectory() stringByAppendingPathComponent: @"import"];
-    NSString *target = [CalcPrefController userCalculatorsPath];
-    __block SkinImport *folder, *again, *archive;
-    RunInEventLoop(^{
-        folder = [[SkinImporter importFrom:source replacing:NO] retain];
-        again = [[SkinImporter importFrom:source replacing:NO] retain];
-        archive = [[SkinImporter importFrom:[source stringByAppendingPathExtension: @"zip"] replacing:NO] retain];
-    });
-    NSString *problems = [[[folder problems] sortedArrayUsingSelector: @selector(compare:)] componentsJoinedByString: @" / "];
-    NSArray *files = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:[target stringByAppendingPathComponent: @"Good One"] error:NULL] sortedArrayUsingSelector: @selector(compare:)];
-    Check(1 == [[folder installed] count], @"import from a folder", [[folder installed] description]);
-    Check([files isEqualToArray: @[@"Good One.kml", @"Picture.bmp"]], @"only needed files are copied", [files description]);
-    Check(4 == [[folder problems] count] && [problems containsString: @"HP 48SX"] && [problems containsString: @"nopicture.bmp"] && [problems containsString: @"outside"], @"unusable skins are explained", problems);
-    Check([[again existing] isEqualToArray: @[@"Good One"]] && 0 == [[again installed] count], @"existing skins are kept", [[again existing] description]);
-    Check(1 == [[archive installed] count] && [[[archive installed][0] lastPathComponent] isEqualToString: @"Zipped.kml"], @"import from a zip archive", [[archive problems] description]);
-    if ([[folder installed] count])
-        CheckSkinChange([folder installed][0]);
-    QuitApp();
-}
-
-static void RunImported(void)
-{
-    if (!CheckOpened())
-        return;
-    __block NSString *skin = nil;
-    RunInEventLoop(^{ skin = [[Backend() selfTestKmlName] copy]; });
-    Check([skin isEqualToString: @"Good One.kml"], @"imported skin after a restart", skin);
-    Check(WaitForStack(321654987, [kDigits doubleValue]), @"stack with the imported skin", StackDescription());
-}
-
-static void RunNoRom(void)
-{
-    CheckRefusedRom(@[@"MISSING.ROM", [CalcPrefController userCalculatorsPath]]);
-}
-
-static NSString *UserRomPath(void)
-{
-    return [[CalcPrefController userCalculatorsPath] stringByAppendingPathComponent: @"ROM.48G"];
-}
-
-static void RunFirstStart(void)
-{
-    CheckRefusedRom(@[@"ROM.48G", [CalcPrefController userCalculatorsPath]]);
-    NSString *rom = [[[NSProcessInfo processInfo] environment] objectForKey: @"EMU48_SELFTEST_ROM"];
-    if (!Check([[NSFileManager defaultManager] copyItemAtPath:rom toPath:UserRomPath() error:NULL], @"add the ROM", @"cannot copy it"))
-        return;
-    ClickDockIcon();
-    if (CheckOpened())
-        QuitApp();
-}
-
-static void RunBadRom(void)
-{
-    CheckRefusedRom(@[@"does not contain a calculator ROM"]);
-}
-
-static void RunBlank(void)
-{
-    if (!CheckOpened())
-        return;
-    DeclineMemoryRecovery();
-    QuitApp();
-}
-
-
 #pragma mark - Memory card
 
 extern LPBYTE pbyPort2;
@@ -1359,6 +1258,125 @@ static void RunCardAgain(void)
 }
 
 
+#pragma mark - Skins, ROMs and other files
+
+static void RunBadSkin(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    CheckInput(@"before a failed skin change:");
+    BOOL returned = RunInEventLoop(^{
+        NSString *folder = [[Backend() selfTestKmlPath] stringByDeletingLastPathComponent];
+        NSMenuItem *item = [[[NSMenuItem alloc] init] autorelease];
+        [item setRepresentedObject: [folder stringByAppendingPathComponent: @"missing.kml"]];
+        [Backend() changeKml: item];
+    });
+    Check(returned, @"failed skin change", @"main thread hangs");
+    Check(1 == gAlerts && [gExpectedAlert containsString: @"MISSING.ROM"], @"alert about the failed skin change", gExpectedAlert ?: @"none");
+    Check(WaitForStack(321654987, [kDigits doubleValue]), @"failed skin change keeps stack", StackDescription());
+    Tap(KeyForDigit('5'));
+    Tap(kKeyEnter);
+    Check(WaitForStack(5, 321654987), @"input after a failed skin change", StackDescription());
+}
+
+// The skin cannot be opened and the alert about it contains all texts.
+static void CheckRefusedRom(NSArray *texts)
+{
+    BOOL shown = WaitUntil(^BOOL{ return nil != gExpectedAlert; });
+    if (!Check(shown, @"alert about the ROM", @"none was shown"))
+        return;
+    for (NSString *text in texts)
+        Check([gExpectedAlert containsString: text], [@"alert says " stringByAppendingString: text], gExpectedAlert);
+    Check(1 == gAlerts, @"one alert", [NSString stringWithFormat: @"%d alerts", gAlerts]);
+    Check(![Backend() isRunning], @"no calculator without a ROM", @"one is running");
+}
+
+static void RunImport(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    CheckInput(@"before the import:");
+    NSString *source = [NSHomeDirectory() stringByAppendingPathComponent: @"import"];
+    NSString *target = [CalcPrefController userCalculatorsPath];
+    __block SkinImport *folder, *again, *archive;
+    RunInEventLoop(^{
+        folder = [[SkinImporter importFrom:source replacing:NO] retain];
+        again = [[SkinImporter importFrom:source replacing:NO] retain];
+        archive = [[SkinImporter importFrom:[source stringByAppendingPathExtension: @"zip"] replacing:NO] retain];
+    });
+    NSString *problems = [[[folder problems] sortedArrayUsingSelector: @selector(compare:)] componentsJoinedByString: @" / "];
+    NSArray *files = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:[target stringByAppendingPathComponent: @"Good One"] error:NULL] sortedArrayUsingSelector: @selector(compare:)];
+    Check(1 == [[folder installed] count], @"import from a folder", [[folder installed] description]);
+    Check([files isEqualToArray: @[@"Good One.kml", @"Picture.bmp"]], @"only needed files are copied", [files description]);
+    Check(4 == [[folder problems] count] && [problems containsString: @"HP 48SX"] && [problems containsString: @"nopicture.bmp"] && [problems containsString: @"outside"], @"unusable skins are explained", problems);
+    Check([[again existing] isEqualToArray: @[@"Good One"]] && 0 == [[again installed] count], @"existing skins are kept", [[again existing] description]);
+    Check(1 == [[archive installed] count] && [[[archive installed][0] lastPathComponent] isEqualToString: @"Zipped.kml"], @"import from a zip archive", [[archive problems] description]);
+    if ([[folder installed] count])
+        CheckSkinChange([folder installed][0]);
+    QuitApp();
+}
+
+static void RunImported(void)
+{
+    if (!CheckOpened())
+        return;
+    __block NSString *skin = nil;
+    RunInEventLoop(^{ skin = [[Backend() selfTestKmlName] copy]; });
+    Check([skin isEqualToString: @"Good One.kml"], @"imported skin after a restart", skin);
+    Check(WaitForStack(321654987, [kDigits doubleValue]), @"stack with the imported skin", StackDescription());
+}
+
+static void RunForeign(BOOL withCard)
+{
+    if (!CheckOpened())
+        return;
+    __block NSURL *file = nil;
+    RunInEventLoop(^{ file = [[[[NSDocumentController sharedDocumentController] documents] firstObject] fileURL]; });
+    Check(WaitForStack(321654987, [kDigits doubleValue]), @"stack from another emulator", StackDescription());
+    Check(nil == file, @"opens as a new calculator", [file path]);
+    Check((withCard ? 1 : 0) == gAlerts, @"question about the card", [NSString stringWithFormat: @"%d alerts", gAlerts]);
+    Check(WaitForCard(withCard ? 128 : 0), @"card from another emulator", [NSString stringWithFormat: @"%u KB", dwPort2Size]);
+    CheckClock();
+    QuitApp();
+}
+
+static void RunNoRom(void)
+{
+    CheckRefusedRom(@[@"MISSING.ROM", [CalcPrefController userCalculatorsPath]]);
+}
+
+static NSString *UserRomPath(void)
+{
+    return [[CalcPrefController userCalculatorsPath] stringByAppendingPathComponent: @"ROM.48G"];
+}
+
+static void RunFirstStart(void)
+{
+    CheckRefusedRom(@[@"ROM.48G", [CalcPrefController userCalculatorsPath]]);
+    NSString *rom = [[[NSProcessInfo processInfo] environment] objectForKey: @"EMU48_SELFTEST_ROM"];
+    if (!Check([[NSFileManager defaultManager] copyItemAtPath:rom toPath:UserRomPath() error:NULL], @"add the ROM", @"cannot copy it"))
+        return;
+    ClickDockIcon();
+    if (CheckOpened())
+        QuitApp();
+}
+
+static void RunBadRom(void)
+{
+    CheckRefusedRom(@[@"does not contain a calculator ROM"]);
+}
+
+static void RunBlank(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    QuitApp();
+}
+
+
 #pragma mark - Startup
 
 @interface SelfTest : NSObject
@@ -1379,7 +1397,7 @@ static void RunCardAgain(void)
 // Unexpected alerts become failed checks: nobody is there to answer them.
 + (void)interceptAlerts
 {
-    BOOL expected = [@[@"norom", @"firststart", @"badrom", @"badskin"] containsObject: [self scenario]];
+    BOOL expected = [@[@"norom", @"firststart", @"badrom", @"badskin", @"foreigncard"] containsObject: [self scenario]];
     Method show = class_getInstanceMethod([NSAlert class], @selector(runModal));
     method_setImplementation(show, imp_implementationWithBlock(^NSModalResponse(NSAlert *alert) {
         NSString *text = [NSString stringWithFormat: @"%@ %@", [alert messageText], [alert informativeText]];
@@ -1428,9 +1446,6 @@ static void RunCardAgain(void)
         method_setImplementation(note, imp_implementationWithBlock(^(NSDocumentController *controller, NSDocument *document) {}));
     }
     [self interceptAlerts];
-    if ([[self scenario] isEqualToString: @"card"])
-        for (NSString *setting in @[@"Port2Filename", @"Port2Writeable"])
-            [[NSUserDefaults standardUserDefaults] removeObjectForKey: setting];
 }
 
 + (void)launched:(NSNotification *)notification
@@ -1501,6 +1516,10 @@ static void RunCardAgain(void)
             RunCardImport();
         else if ([scenario isEqualToString: @"cardagain"])
             RunCardAgain();
+        else if ([scenario isEqualToString: @"foreign"])
+            RunForeign(NO);
+        else if ([scenario isEqualToString: @"foreigncard"])
+            RunForeign(YES);
         else if ([scenario isEqualToString: @"badskin"])
             RunBadSkin();
         else if ([scenario isEqualToString: @"import"])
