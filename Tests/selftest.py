@@ -58,8 +58,8 @@ class Launch:
     settings override the app's preferences for this start only. prepare changes
     the home folder before; its AssertionError is a failed check. With an answer
     the app gets a serial port: it is called with received bytes until it returns
-    some to send back. A partner runs at the same time in a home folder of its
-    own, with a serial cable between both.
+    some to send back, or None to unplug it. A partner runs at the same time in a
+    home folder of its own, with a serial cable between both.
     """
 
     scenario: str
@@ -67,7 +67,7 @@ class Launch:
     stalls: bool = False
     settings: dict[str, str] = field(default_factory=dict)
     prepare: Callable[[Path], None] | None = None
-    answer: Callable[[bytes], bytes] | None = None
+    answer: Callable[[bytes], bytes | None] | None = None
     partner: "Launch | None" = None
 
 
@@ -218,6 +218,7 @@ def cases() -> list[Case]:
         Case("low battery", [Launch("battery", first)]),
         Case("serial port", [
             Launch("serial", first, answer=lambda received: received[::-1] if received.endswith(b"HP 48") else b""),
+            Launch("unplugged", first, answer=lambda received: None if received.endswith(b"HP 48") else b""),
             Launch("kermitsend", first, partner=Launch("kermitreceive", first)),
         ]),
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
@@ -265,15 +266,24 @@ class SerialLine:
             for port in select.select([first, second], [], [], 0.05)[0]:
                 os.write(second if port == first else first, os.read(port, 1024))
 
-    def answer(self, reply: Callable[[bytes], bytes]) -> None:
-        """Send back what reply returns for all bytes received so far."""
+    def answer(self, reply: Callable[[bytes], bytes | None]) -> None:
+        """Send back what reply returns for all bytes received so far; None unplugs the line."""
         received = b""
         while not self.ended.is_set():
             if select.select(self.masters, [], [], 0.05)[0]:
                 received += os.read(self.masters[0], 1024)
-                if sent := reply(received):
+                sent = reply(received)
+                if sent is None:
+                    return self.unplug()
+                if sent:
                     os.write(self.masters[0], sent)
                     received = b""
+
+    def unplug(self) -> None:
+        """Hang up, like a converter that is pulled out."""
+        for port in self.masters:
+            os.close(port)
+        self.masters = ()
 
     def close(self) -> None:
         self.ended.set()

@@ -83,9 +83,16 @@ static void AddReceived(const BYTE *bytes, UINT count)
     pthread_mutex_unlock(&gLock);
 }
 
-// Sends and receives while the port is open.
+// Whether the last read or write failed because the port is gone, for example unplugged.
+static BOOL IsPortLost(void)
+{
+    return EAGAIN != errno && EINTR != errno;
+}
+
+// Sends and receives while the port is open. Without the port, bytes are sent into the void.
 static void *SerialThread(void *unused)
 {
+    BOOL lost = NO;
     pthread_setname_np("emu48.serial");
     pthread_mutex_lock(&gLock);
     while (gRunning)
@@ -94,7 +101,9 @@ static void *SerialThread(void *unused)
         if (gSending && wait <= 0)
         {
             const double start = fmax(Now(), gSentUntil);
-            if (1 == write(gPort, &gByte, 1))
+            const BOOL sent = lost || 1 == write(gPort, &gByte, 1);
+            lost = lost || (!sent && IsPortLost());
+            if (sent || lost)
             {
                 gSentUntil = start + (double)BITS_PER_BYTE / BaudRate();
                 gSending = NO;
@@ -109,7 +118,7 @@ static void *SerialThread(void *unused)
 
         struct pollfd events[] = {{gWakeUp[0], POLLIN, 0}, {gPort, gCount < ARRAYSIZEOF(gReceived) ? POLLIN : 0, 0}};
         pthread_mutex_unlock(&gLock);
-        poll(events, 2, (int)fmax(1, wait * 1000));
+        poll(events, lost ? 1 : 2, (int)fmax(1, wait * 1000));
 
         BYTE bytes[256];
         if (events[0].revents & POLLIN)
@@ -117,6 +126,7 @@ static void *SerialThread(void *unused)
         if (events[1].revents & POLLIN)
         {
             const ssize_t count = read(gPort, bytes, sizeof(bytes));
+            lost = 0 == count || (count < 0 && IsPortLost());
             if (count > 0)
             {
                 AddReceived(bytes, (UINT)count);
@@ -125,7 +135,7 @@ static void *SerialThread(void *unused)
             }
         }
         else if (events[1].revents & (POLLHUP | POLLERR | POLLNVAL))
-            usleep(100000);					// the converter was unplugged
+            lost = YES;
         pthread_mutex_lock(&gLock);
     }
     pthread_mutex_unlock(&gLock);

@@ -37,6 +37,7 @@
 //    battery   warn about a low battery and stop when it is charged
 //    print     print text and the display
 //    serial    send and receive text; the runner sends it back reversed
+//    unplugged  use the serial port after the runner has unplugged it
 //    kermitsend, kermitreceive  transfer a variable between two calculators
 //    card      create a memory card, attach it and store a number on it
 //    cardimport  use the cards of an m48 document and a packed image
@@ -1366,6 +1367,16 @@ static void RunSerial(void)
     Check(1 == [titles count] && [titles[0] hasPrefix: port], @"chosen port in the menu", [titles description]);
 }
 
+static void RunUnplugged(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    RunProgram(@"\u00AB \"Hello from an HP 48\" XMIT DROP 1 WAIT \"nobody listens\" XMIT DROP CLOSEIO 66 \u00BB");
+    Check(WaitForStack(66, NAN), @"close an unplugged port", EngineDescription());
+    CheckInput(@"after unplugging:");
+}
+
 static void RunKermitSend(void)
 {
     if (!CheckOpened())
@@ -1828,6 +1839,8 @@ static void RunBlank(void)
             RunPrint();
         else if ([scenario isEqualToString: @"serial"])
             RunSerial();
+        else if ([scenario isEqualToString: @"unplugged"])
+            RunUnplugged();
         else if ([scenario isEqualToString: @"kermitsend"])
             RunKermitSend();
         else if ([scenario isEqualToString: @"kermitreceive"])
