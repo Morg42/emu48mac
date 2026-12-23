@@ -100,6 +100,7 @@ JEMAC skin.
   a new calculator; the original file stays as it is.
 * Use memory cards from documents of the emulator m48 and from packed images.
 * Open a saved calculator with the default skin if its own skin is missing.
+* Show 36 register instructions in the debugger, as Emu48 1.68 does.
 * Fix creating and choosing a memory card for port 2 in the settings.
 
 ## 1.47.5 (2026-12-23)

@@ -640,6 +640,24 @@ static void CheckRegisterAliases(void)
     Check(0 == wrong, @"register aliases", [NSString stringWithFormat: @"%u of 36 instructions differ", wrong]);
 }
 
+static NSString *Disassemble(const BYTE *code, UINT length, DWORD address)
+{
+    BYTE saved[16];
+    TCHAR text[256] = "";
+    Npeek(saved, address, length);
+    Nwrite((BYTE *)code, address, length);
+    disassemble(address, text, VIEW_SHORT);
+    Nwrite(saved, address, length);
+    return [NSString stringWithUTF8String: text];
+}
+
+static void CheckDisassembler(void)
+{
+    static const BYTE alias[] = {1, 0, 5}, plain[] = {1, 0, 1};
+    NSString *aliasText = Disassemble(alias, sizeof(alias), 0x80100), *plainText = Disassemble(plain, sizeof(plain), 0x80100);
+    Check([aliasText length] > 0 && [aliasText isEqualToString: plainText], @"register aliases in the debugger", [NSString stringWithFormat: @"\"%@\" and \"%@\"", aliasText, plainText]);
+}
+
 // Loads a constant with an instruction that starts in one page and ends in the
 // next one, which is somewhere else in the Mac's memory.
 static void CheckPageBoundary(void)
@@ -693,6 +711,7 @@ static void RunCpu(void)
         CheckRegisterAliases();
         CheckPageBoundary();
         CheckInvalidInstruction();
+        CheckDisassembler();
         CheckSleepWithOnKey();
         SwitchToState(SM_RUN);
     });

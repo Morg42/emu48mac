@@ -4,6 +4,7 @@
  *   This file is part of Emu48, a ported version of x48
  *
  *   Copyright (C) 1994 Eddie C. Dost
+ *   Modified in 2026, see README.md.
  *   Copyright (C) 1998 Christoph Gieﬂelink
  *
  */
@@ -500,8 +501,8 @@ static LPTSTR disasm_1 (DWORD *addr, LPTSTR out)
 			fn = read_nibble (addr);
 			c = (fn < 8);					// flag for operand register
 			fn = (fn & 7);					// get register number
-			if (fn > 4)						// illegal opcode
-				break;						// no output
+			if (fn > 4)						// unsupported opcode
+				fn -= 4;					// map to valid scratch register
 			switch (disassembler_mode)
 			{
 				case HP_MNEMONICS:
@@ -532,8 +533,8 @@ static LPTSTR disasm_1 (DWORD *addr, LPTSTR out)
 			fn = read_nibble (addr);
 			c = (fn < 8);					// flag for operand register
 			fn = (fn & 7);					// get register number
-			if (fn > 4)						// illegal opcode
-				break;						// no output
+			if (fn > 4)						// unsupported opcode
+				fn -= 4;					// map to valid scratch register
 			switch (disassembler_mode)
 			{
 				case HP_MNEMONICS:
