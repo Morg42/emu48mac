@@ -20,6 +20,7 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -94,14 +95,15 @@ def add_own_skins(home: Path) -> None:
 
     shared.kml uses the app's ROM, own.kml a packed one in the user's calculator
     folder and swapped.kml one packed the other way round. The ROM of missing.kml
-    does not exist and that of broken.kml is none.
+    does not exist and that of broken.kml is none. renamed.kml has another name
+    for the app's ROM.
     """
     folder = home / "skins"
     folder.mkdir()
     for name in ("JEMAC.BMP", "KEYBOARD.KMI"):
         shutil.copy(SKINS / name, folder)
     script = (SKINS / "JEMAC.KML").read_text("latin-1")
-    for skin, rom in (("shared", ROM.name), ("own", "OWN.48G"), ("swapped", "SWAPPED.48G"), ("missing", "MISSING.48G"), ("broken", "BROKEN.48G")):
+    for skin, rom in (("shared", ROM.name), ("own", "OWN.48G"), ("swapped", "SWAPPED.48G"), ("renamed", "GX-R.48G"), ("missing", "MISSING.ROM"), ("broken", "BROKEN.48G")):
         (folder / f"{skin}.kml").write_text(script.replace(ROM.name, rom), "latin-1")
     (folder / "BEEP.48").write_text("; no patch\n")
     calculators = home / "Library/Application Support/Emu48/Calculators"
@@ -111,6 +113,30 @@ def add_own_skins(home: Path) -> None:
     (calculators / "OWN.48G").write_bytes(packed)
     (calculators / "SWAPPED.48G").write_bytes(bytes(byte << 4 & 0xF0 | byte >> 4 for byte in packed))
     (calculators / "BROKEN.48G").write_bytes(packed[:-1000])
+
+
+def add_skins_to_import(home: Path) -> None:
+    """A folder and an archive to import: one good skin each, and four that cannot be used."""
+    script = (SKINS / "JEMAC.KML").read_text("latin-1")
+    picture = (SKINS / "JEMAC.BMP").read_bytes()
+    folder = home / "import"
+    skins = {
+        "sub/Good One": script.replace("jemac.bmp", "Picture.bmp"),
+        "sub/Other Model": script.replace('Model  "G"', 'Model  "S"'),
+        "sub/No Picture": script.replace("jemac.bmp", "nopicture.bmp"),
+        "sub/Outside": script.replace("jemac.bmp", "../outside.bmp"),
+        "Google Earth": '<?xml version="1.0"?><kml></kml>',
+    }
+    (folder / "sub").mkdir(parents=True)
+    for name, text in skins.items():
+        assert name == "Google Earth" or text != script, name
+        (folder / f"{name}.kml").write_text(text, "latin-1")
+    for name in ("sub/Picture.bmp", "outside.bmp"):
+        (folder / name).write_bytes(picture)
+    (folder / "sub/unrelated.txt").write_text("not part of the skin")
+    with zipfile.ZipFile(home / "import.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("any folder/Zipped.kml", skins["sub/Good One"].encode("latin-1"))
+        archive.writestr("any folder/Picture.bmp", picture)
 
 
 def cases() -> list[Case]:
@@ -137,9 +163,10 @@ def cases() -> list[Case]:
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
         Case("skins without a ROM", [
             Launch("badskin", "{home}/skins/shared.kml"), Launch("typing", "{home}/skins/own.kml"),
-            Launch("typing", "{home}/skins/swapped.kml"),
+            Launch("typing", "{home}/skins/swapped.kml"), Launch("close", "{home}/skins/renamed.kml"),
             Launch("norom", "{home}/skins/missing.kml"), Launch("badrom", "{home}/skins/broken.kml"),
         ], prepare=add_own_skins),
+        Case("skin import", [Launch("import", first), Launch("imported")], prepare=add_skins_to_import),
         Case("first start of a download", [Launch("firststart"), Launch("firststart")], app=APP_WITHOUT_ROM),
         Case("save and restore", [
             Launch("save"), Launch("resume"), Launch("resumed"),

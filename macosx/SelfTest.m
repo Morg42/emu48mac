@@ -37,6 +37,8 @@
 //    card      create a memory card, attach it and store a number on it
 //    cardagain  expects the number on the card, then removes the card
 //    badskin   change to "missing.kml" next to the open skin, which must fail
+//    import    import skins from a folder and a zip archive and use one
+//    imported  expects the imported skin after a restart
 //    norom     expects an alert that names the missing ROM and where to put it
 //    firststart  like "norom", but with the default skin; then adds the ROM,
 //                clicks the Dock icon and expects a calculator
@@ -59,6 +61,7 @@
 #import "CalcPrefPanelController.h"
 #import "CalcView.h"
 #import "files.h"
+#import "SkinImporter.h"
 #import "sound.h"
 #import "stack.h"
 #import <objc/runtime.h>
@@ -248,6 +251,7 @@ static BOOL WaitUntil(BOOL (^condition)(void))
 
 @interface CalcBackend (SelfTest)
 - (NSPoint)selfTestCenterOfKey:(MatrixKey)key;
+- (NSString *)selfTestKmlPath;
 - (NSString *)selfTestKmlName;
 - (CalcRect)selfTestBackground;
 @end
@@ -266,9 +270,14 @@ static BOOL WaitUntil(BOOL (^condition)(void))
     return NSMakePoint(-1, -1);
 }
 
+- (NSString *)selfTestKmlPath
+{
+    return [[state kml] kmlPath];
+}
+
 - (NSString *)selfTestKmlName
 {
-    return [[[state kml] kmlPath] lastPathComponent];
+    return [[self selfTestKmlPath] lastPathComponent];
 }
 
 - (CalcRect)selfTestBackground
@@ -1148,13 +1157,13 @@ static void RunBadSkin(void)
     DeclineMemoryRecovery();
     CheckInput(@"before a failed skin change:");
     BOOL returned = RunInEventLoop(^{
-        CalcDocument *document = [[[NSDocumentController sharedDocumentController] documents] firstObject];
-        NSString *folder = [[[document fileURL] path] stringByDeletingLastPathComponent];
+        NSString *folder = [[Backend() selfTestKmlPath] stringByDeletingLastPathComponent];
         NSMenuItem *item = [[[NSMenuItem alloc] init] autorelease];
         [item setRepresentedObject: [folder stringByAppendingPathComponent: @"missing.kml"]];
         [Backend() changeKml: item];
     });
     Check(returned, @"failed skin change", @"main thread hangs");
+    Check(1 == gAlerts && [gExpectedAlert containsString: @"MISSING.ROM"], @"alert about the failed skin change", gExpectedAlert ?: @"none");
     Check(WaitForStack(321654987, [kDigits doubleValue]), @"failed skin change keeps stack", StackDescription());
     Tap(KeyForDigit('5'));
     Tap(kKeyEnter);
@@ -1173,9 +1182,45 @@ static void CheckRefusedRom(NSArray *texts)
     Check(![Backend() isRunning], @"no calculator without a ROM", @"one is running");
 }
 
+static void RunImport(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    CheckInput(@"before the import:");
+    NSString *source = [NSHomeDirectory() stringByAppendingPathComponent: @"import"];
+    NSString *target = [CalcPrefController userCalculatorsPath];
+    __block SkinImport *folder, *again, *archive;
+    RunInEventLoop(^{
+        folder = [[SkinImporter importFrom:source replacing:NO] retain];
+        again = [[SkinImporter importFrom:source replacing:NO] retain];
+        archive = [[SkinImporter importFrom:[source stringByAppendingPathExtension: @"zip"] replacing:NO] retain];
+    });
+    NSString *problems = [[[folder problems] sortedArrayUsingSelector: @selector(compare:)] componentsJoinedByString: @" / "];
+    NSArray *files = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:[target stringByAppendingPathComponent: @"Good One"] error:NULL] sortedArrayUsingSelector: @selector(compare:)];
+    Check(1 == [[folder installed] count], @"import from a folder", [[folder installed] description]);
+    Check([files isEqualToArray: @[@"Good One.kml", @"Picture.bmp"]], @"only needed files are copied", [files description]);
+    Check(4 == [[folder problems] count] && [problems containsString: @"HP 48SX"] && [problems containsString: @"nopicture.bmp"] && [problems containsString: @"outside"], @"unusable skins are explained", problems);
+    Check([[again existing] isEqualToArray: @[@"Good One"]] && 0 == [[again installed] count], @"existing skins are kept", [[again existing] description]);
+    Check(1 == [[archive installed] count] && [[[archive installed][0] lastPathComponent] isEqualToString: @"Zipped.kml"], @"import from a zip archive", [[archive problems] description]);
+    if ([[folder installed] count])
+        CheckSkinChange([folder installed][0]);
+    QuitApp();
+}
+
+static void RunImported(void)
+{
+    if (!CheckOpened())
+        return;
+    __block NSString *skin = nil;
+    RunInEventLoop(^{ skin = [[Backend() selfTestKmlName] copy]; });
+    Check([skin isEqualToString: @"Good One.kml"], @"imported skin after a restart", skin);
+    Check(WaitForStack(321654987, [kDigits doubleValue]), @"stack with the imported skin", StackDescription());
+}
+
 static void RunNoRom(void)
 {
-    CheckRefusedRom(@[@"MISSING.48G", [CalcPrefController userCalculatorsPath]]);
+    CheckRefusedRom(@[@"MISSING.ROM", [CalcPrefController userCalculatorsPath]]);
 }
 
 static NSString *UserRomPath(void)
@@ -1292,7 +1337,7 @@ static void RunCardAgain(void)
 // Unexpected alerts become failed checks: nobody is there to answer them.
 + (void)interceptAlerts
 {
-    BOOL expected = [@[@"norom", @"firststart", @"badrom"] containsObject: [self scenario]];
+    BOOL expected = [@[@"norom", @"firststart", @"badrom", @"badskin"] containsObject: [self scenario]];
     Method show = class_getInstanceMethod([NSAlert class], @selector(runModal));
     method_setImplementation(show, imp_implementationWithBlock(^NSModalResponse(NSAlert *alert) {
         NSString *text = [NSString stringWithFormat: @"%@ %@", [alert messageText], [alert informativeText]];
@@ -1414,6 +1459,10 @@ static void RunCardAgain(void)
             RunCardAgain();
         else if ([scenario isEqualToString: @"badskin"])
             RunBadSkin();
+        else if ([scenario isEqualToString: @"import"])
+            RunImport();
+        else if ([scenario isEqualToString: @"imported"])
+            RunImported();
         else if ([scenario isEqualToString: @"norom"])
             RunNoRom();
         else if ([scenario isEqualToString: @"firststart"])

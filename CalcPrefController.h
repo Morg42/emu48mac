@@ -33,6 +33,7 @@ enum {
 
 + (NSString *)userCalculatorsPath;
 + (NSString *)pathForCalculatorFile:(NSString *)aName;
++ (NSString *)pathForSharedFile:(NSString *)aName;
 + (NSError *)errorForMissingRom:(NSString *)aName;
 + (BOOL)isMissingRomError:(NSError *)aError;
 

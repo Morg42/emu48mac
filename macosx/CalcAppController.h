@@ -36,6 +36,8 @@ enum {
 //    NSArray *filesToOpen;
 }
 - (IBAction)openROM:(id)sender;
+- (IBAction)importSkin:(id)sender;
+- (void)importSkinsFrom:(NSString *)path;
 - (IBAction)showDebugger:(id)sender;
 - (IBAction)editBreakpoints:(id)sender;
 - (IBAction)showHistory:(id)sender;

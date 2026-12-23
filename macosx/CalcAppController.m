@@ -14,6 +14,7 @@
 #import "CalcPrefPanelController.h"
 #import "CalcPrefController.h"
 #import "CalcDebugPanelController.h"
+#import "SkinImporter.h"
 
 VOID UpdateWindowStatus(VOID){}
 
@@ -30,6 +31,78 @@ VOID UpdateWindowStatus(VOID){}
     [oPanel setResolvesAliases: YES];
     [oPanel setAllowsMultipleSelection: NO];
     [oPanel runModal];
+}
+
+- (IBAction)importSkin:(id)sender
+{
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    [panel setCanChooseDirectories: YES];
+    [panel setAllowsMultipleSelection: NO];
+    [panel setMessage: NSLocalizedString(@"Choose a skin for Emu48: a KML file, or a folder or zip archive with skins.",@"")];
+    [panel setPrompt: NSLocalizedString(@"Import",@"")];
+    if (NSModalResponseOK == [panel runModal])
+        [self importSkinsFrom: [[panel URL] path]];
+}
+
+- (void)importSkinsFrom:(NSString *)path
+{
+    SkinImport *import = [SkinImporter importFrom:path replacing:NO];
+    if ([[import existing] count] > 0)
+    {
+        NSAlert *question = [[[NSAlert alloc] init] autorelease];
+        [question setMessageText: NSLocalizedString(@"Replace skins that you already have?",@"")];
+        [question setInformativeText: [NSString stringWithFormat: NSLocalizedString(@"These are already there: %@. The replaced ones go to the Trash.",@""), [[import existing] componentsJoinedByString: @", "]]];
+        [question addButtonWithTitle: NSLocalizedString(@"Replace",@"")];
+        [question addButtonWithTitle: NSLocalizedString(@"Keep",@"")];
+        if (NSAlertFirstButtonReturn == [question runModal])
+            import = [SkinImporter importFrom:path replacing:YES];
+    }
+    [[[self prefController] prefModel] refreshCalculators: nil];
+    [self populateNewCalcMenu];
+    if ([[documentController documents] count] > 0)
+        [self populateChangeKmlMenu];
+    [self reportImport: import];
+}
+
+- (void)reportImport:(SkinImport *)import
+{
+    const NSUInteger count = [[import installed] count];
+    const NSUInteger shown = [[import problems] count] < 6 ? [[import problems] count] : 6;
+    NSString *problems = [[[import problems] subarrayWithRange: NSMakeRange(0, shown)] componentsJoinedByString: @"\n"];
+    if (shown < [[import problems] count])
+        problems = [problems stringByAppendingFormat: NSLocalizedString(@"\n… and %lu more that cannot be used",@""), (unsigned long)([[import problems] count] - shown)];
+    if (0 == count && 0 == [problems length])
+        return;
+    NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+    if (0 == count)
+        [alert setMessageText: NSLocalizedString(@"No skin was imported.",@"")];
+    else if (1 == count)
+        [alert setMessageText: [NSString stringWithFormat: NSLocalizedString(@"The skin “%@” was imported.",@""), [[[import installed][0] lastPathComponent] stringByDeletingPathExtension]]];
+    else
+        [alert setMessageText: [NSString stringWithFormat: NSLocalizedString(@"%lu skins were imported.",@""), (unsigned long)count]];
+    if (count > 0)
+        problems = [[NSLocalizedString(@"You find it under File > New Calculator and Calc > Change Appearance.",@"") stringByAppendingString: [problems length] ? @"\n\n" : @""] stringByAppendingString: problems];
+    [alert setInformativeText: problems];
+    [alert addButtonWithTitle: NSLocalizedString(@"OK",@"")];
+    if (1 == count)
+        [alert addButtonWithTitle: NSLocalizedString(@"Use Now",@"")];
+    if (NSAlertSecondButtonReturn == [alert runModal])
+    {
+        NSMenuItem *skin = [[[NSMenuItem alloc] init] autorelease];
+        [skin setRepresentedObject: [import installed][0]];
+        if ([[documentController documents] count] > 0)
+            [[CalcBackend sharedBackend] changeKml: skin];
+        else
+            [documentController newDocument: skin];
+    }
+}
+
+- (void)addImportMenuItem
+{
+    NSMenu *fileMenu = [newCalcMenu supermenu];
+    const NSInteger position = [fileMenu indexOfItemWithSubmenu: newCalcMenu] + 1;
+    NSMenuItem *item = [fileMenu insertItemWithTitle:NSLocalizedString(@"Import Skin…",@"") action:@selector(importSkin:) keyEquivalent:@"" atIndex:position];
+    [item setTarget: self];
 }
 
 - (IBAction)showDebugger:(id)sender
@@ -114,6 +187,7 @@ VOID UpdateWindowStatus(VOID){}
 {
     [CalcPrefController registerDefaults];
     documentController = [[CalcDocumentController alloc] init];
+    [self addImportMenuItem];
     [self populateNewCalcMenu];
 }
 

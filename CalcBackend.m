@@ -102,8 +102,9 @@ CalcBackend *gSharedCalcBackend = nil;
         if ([pathComps count] < 2)
             path = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent: path];
         NSError *err = nil;
-        [state setKmlFileWithStop:path error:&err];
-        
+        if (![state setKmlFileWithStop:path error:&err] && err)
+            [NSApp presentError: err];
+
         NSView * view = [self calcView];
         if(view && [view window])
         {

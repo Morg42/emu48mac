@@ -71,6 +71,9 @@
                 }
                 {
                     NSString *romFile = [CalcPrefController pathForCalculatorFile: (NSString *)pLine->nParam[0]];
+                    // A skin may use another name for the same ROM.
+                    if (nil == romFile && [[(NSString *)pLine->nParam[0] pathExtension] caseInsensitiveCompare: @"48G"] == NSOrderedSame)
+                        romFile = [CalcPrefController pathForSharedFile: @"ROM.48G"];
                     if (nil == romFile)
                     {
                         missingRom = [CalcPrefController errorForMissingRom: (NSString *)pLine->nParam[0]];

@@ -376,25 +376,33 @@ USERDEFAULTS_ACCESSOR_INT(WaveBeep)
     return [[[systemPaths firstObject] stringByAppendingPathComponent: CALC_USER_PATH] stringByAppendingPathComponent: CALC_RES_PATH];
 }
 
-// Finds a file that skins can share, such as a ROM: next to the skin (the
-// current folder), then in the user's calculator folder, then in the app.
-// Returns an absolute path, or nil if there is no such file.
-+ (NSString *)pathForCalculatorFile:(NSString *)aName
+// Path of the file in the first of these folders that has it, else nil.
++ (NSString *)pathForFile:(NSString *)aName inFolders:(NSArray *)folders
 {
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSMutableArray *folders = [NSMutableArray arrayWithObject: [fm currentDirectoryPath]];
-    NSString *userPath = [self userCalculatorsPath];
-    if (userPath)
-        [folders addObject: userPath];
-    [folders addObject: [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent: CALC_RES_PATH]];
     for (NSString *folder in folders)
     {
         BOOL isFolder = NO;
         NSString *path = [aName isAbsolutePath] ? aName : [folder stringByAppendingPathComponent: aName];
-        if ([fm fileExistsAtPath:path isDirectory:&isFolder] && !isFolder)
+        if ([[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&isFolder] && !isFolder)
             return path;
     }
     return nil;
+}
+
+// Finds a file that skins can share, such as a ROM, in the user's calculator
+// folder or in the app.
++ (NSString *)pathForSharedFile:(NSString *)aName
+{
+    NSString *appPath = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent: CALC_RES_PATH];
+    NSString *userPath = [self userCalculatorsPath];
+    return [self pathForFile:aName inFolders:userPath ? @[userPath, appPath] : @[appPath]];
+}
+
+// Finds a file that a skin names: next to the skin (the current folder), else a
+// shared one. Returns an absolute path, or nil if there is no such file.
++ (NSString *)pathForCalculatorFile:(NSString *)aName
+{
+    return [self pathForFile:aName inFolders:@[[[NSFileManager defaultManager] currentDirectoryPath]]] ?: [self pathForSharedFile: aName];
 }
 
 // Tells the user which ROM file is missing and offers to open its folder.
@@ -458,7 +466,7 @@ USERDEFAULTS_ACCESSOR_INT(WaveBeep)
                                      nil];
         if (imagePath && [imagePath length]>0)
         {
-            [calc setObject:[calcPath stringByAppendingPathComponent: imagePath] forKey:@"imagePath"];
+            [calc setObject:[[kmlPath stringByDeletingLastPathComponent] stringByAppendingPathComponent: imagePath] forKey:@"imagePath"];
         }
         
         [result addObject: calc];

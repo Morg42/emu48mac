@@ -1188,9 +1188,10 @@ restore:
     BOOL isRunning = (SM_RUN == nState);
     if (isRunning)
         SwitchToState(SM_INVALID);
-    [self setKmlFile:(NSString *)aFilename error:(NSError **)outError];
+    const BOOL result = [self setKmlFile:aFilename error:outError];
     if (isRunning)
         if (pbyRom) SwitchToState(SM_RUN);
+    return result;
 }
 
 

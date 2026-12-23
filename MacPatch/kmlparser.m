@@ -10,6 +10,7 @@
  *
  */
 #import "kmlparser.h"
+#import "CalcPrefController.h"
 #if !TARGET_OS_IPHONE
 #import "KmlLogController.h"
 #import "CalcAppController.h"
@@ -114,6 +115,14 @@ NSString *MapKMLFile(NSString *filename)
         return nil;
     }
     return bufstr;
+}
+
+// Text of a file that a skin includes; skins can share it.
+static NSString *MapIncludeFile(NSString *filename, NSError **err)
+{
+    NSString *path = [CalcPrefController pathForCalculatorFile: filename] ?: filename;
+    NSString *text = [[NSString alloc] initWithContentsOfFile:path encoding:NSUTF8StringEncoding error:NULL];
+    return text ?: [[NSString alloc] initWithContentsOfFile:path encoding:NSISOLatin1StringEncoding error:err];
 }
 
 KmlLine* SkipLines(KmlLine* pLine, TokenId eCommand)
@@ -286,12 +295,7 @@ NSString *GetStringParam(KmlBlock* pBlock, TokenId eBlock, TokenId eCommand, UIN
 {
     KmlBlock *result = nil;
     NSError  *err    = nil;
-	NSString *lpbyBuf = [[NSString alloc] initWithContentsOfFile:aFilename encoding:NSUTF8StringEncoding error:&err];
-    if (err)
-    {
-        err = nil;
-        lpbyBuf = [[NSString alloc] initWithContentsOfFile:aFilename encoding:NSISOLatin1StringEncoding error:&err];
-    }
+	NSString *lpbyBuf = MapIncludeFile(aFilename, &err);
 	if (err || nil==lpbyBuf)
 	{
         if (aErrmsg)
@@ -324,12 +328,7 @@ NSString *GetStringParam(KmlBlock* pBlock, TokenId eBlock, TokenId eCommand, UIN
 {
     KmlLine *result = nil;
     NSError  *err    = nil;
-	NSString *lpbyBuf = [[NSString alloc] initWithContentsOfFile:aFilename encoding:NSUTF8StringEncoding error:&err];
-    if (err)
-    {
-        err = nil;
-        lpbyBuf = [[NSString alloc] initWithContentsOfFile:aFilename encoding:NSISOLatin1StringEncoding error:&err];
-    }
+	NSString *lpbyBuf = MapIncludeFile(aFilename, &err);
 	if (err || nil==lpbyBuf)
 	{
         if (aErrmsg)
