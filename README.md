@@ -97,10 +97,11 @@ JEMAC skin.
 
 # Changelog
 
-## 1.68.0 (not released yet)
+## 1.68.0 (2026-12-23)
 
 * Add a serial port: Calc > Serial Port connects the calculator to a serial port of the
-  Mac, such as a USB converter with the cable of a real HP 48.
+  Mac, such as a USB converter with the cable of a real HP 48. It was tested between two
+  emulated calculators, but not yet with a real one.
 * Add a printer: what the calculator prints by infrared, for example with `PR1` or
   `PRLCD`, appears in the window Calc > Printer.
 * File > Print prints a picture of the calculator, or the paper of the Printer window.
