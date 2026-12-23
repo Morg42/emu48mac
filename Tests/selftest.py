@@ -214,6 +214,7 @@ def cases() -> list[Case]:
             Launch("foreigncard", "{home}/old.m48"), Launch("restore", prepare=check_foreign_files),
         ], changes_settings=True),
         Case("memory card", [Launch("card", first), Launch("cardagain")], changes_settings=True),
+        Case("printer", [Launch("print", first)]),
         Case("low battery", [Launch("battery", first)]),
         Case("serial port", [
             Launch("serial", first, answer=lambda received: received[::-1] if received.endswith(b"HP 48") else b""),

@@ -58,6 +58,8 @@ You can also open `emu48.xcodeproj` in Xcode and run the scheme Emu48.
 - To transfer data from or to a real HP 48, connect its serial cable, for example to a
   USB converter, and choose it under Calc > Serial Port. Then use the calculator's own
   commands, such as `SEND` on one side and `RECV` on the other.
+- What the calculator prints appears in the window Calc > Printer. It waits after each
+  line for a real printer; `0 DELAY` turns that off.
 - To add a skin made for Emu48, choose File > Import Skin… and select its KML file,
   its folder or the zip archive it came in. Skins for the HP 48GX are supported.
 
@@ -99,6 +101,8 @@ JEMAC skin.
 
 * Add a serial port: Calc > Serial Port connects the calculator to a serial port of the
   Mac, such as a USB converter with the cable of a real HP 48.
+* Add a printer: what the calculator prints by infrared, for example with `PR1` or
+  `PRLCD`, appears in the window Calc > Printer.
 * Turn on the calculator's alert sign when the battery of the Mac is low.
 * Import skins with File > Import Skin…
 * Say why a skin cannot be used when changing the appearance.

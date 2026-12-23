@@ -1213,8 +1213,13 @@ VOID ReadIO(BYTE *a, DWORD d, DWORD s, BOOL bUpdate)
 			#endif
 			break;
 		case 0x1B: *a = 0; break;
-		case 0x1C: *a = 0; break; // LED CONTROL
-		case 0x1D: *a = 0; break; // LED BUFFER
+		case 0x1C: // LED CONTROL
+			// put LBF and LBZ always to zero to indicate a free REDEYE buffer and formatter
+			*a = (Chipset.IORam[d] & (LED|ELBE));
+			break;
+		case 0x1D: // LED BUFFER
+			*a = (Chipset.IORam[d] & 1);
+			break;
 //		case 0x1E: *a = Chipset.IORam[d]; break;
 //		case 0x1F: *a = Chipset.IORam[d]; break;
 		case 0x20: *a = 3; break;
@@ -1629,12 +1634,27 @@ VOID WriteIO(BYTE *a, DWORD d, DWORD s)
 				}
 				#endif
 			}
+			if ((c^Chipset.IORam[d])&ELBE)	// ELBE bit changed
+			{
+				// Led Service ReQuest on Led Buffer Empty enabled
+				BOOL bLSRQ = (c & (ELBE | LBF)) == ELBE;
+
+				IOBit(SRQ2,LSRQ,bLSRQ);		// update LSRQ bit
+				if (bLSRQ)					// interrupt on Led Buffer Empty enabled
+				{
+					Chipset.SoftInt = TRUE;
+					bInterrupt = TRUE;
+				}
+			}
 			Chipset.IORam[d]=c;
 			break;
 
 // 0011D =  NS:LBR
 // 0011D @  Led Buffer Register [0 0 0 LBO] (bits 1-3 read zero)
-		case 0x1D: Chipset.IORam[d]=c&1; break;
+		case 0x1D:
+			IrPrinter((BYTE)(c&1));
+			Chipset.IORam[d]=c&1;
+			break;
 
 // 0011E =  NS:SCRATCHPAD
 // 0011E @  Scratch pad

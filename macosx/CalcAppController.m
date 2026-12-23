@@ -15,6 +15,8 @@
 #import "CalcPrefController.h"
 #import "CalcDebugPanelController.h"
 #import "SkinImporter.h"
+#import "PrinterWindowController.h"
+#import "printer.h"
 
 VOID UpdateWindowStatus(VOID){}
 
@@ -97,6 +99,24 @@ VOID UpdateWindowStatus(VOID){}
     }
 }
 
+- (IBAction)showPrinter:(id)sender
+{
+    if (nil == printerController)
+        printerController = [[PrinterWindowController alloc] init];
+    [printerController showWindow: sender];
+}
+
+// The window appears by itself when the calculator prints.
+- (void)printerDidChange:(NSNotification *)notification
+{
+    if ([[[CalcPrinter sharedPrinter] paper] count] > 0 && ![[printerController window] isVisible])
+    {
+        if (nil == printerController)
+            printerController = [[PrinterWindowController alloc] init];
+        [[printerController window] orderFront: nil];
+    }
+}
+
 // Serial ports of the Mac, without those that are none for a cable.
 - (NSArray *)serialPorts
 {
@@ -135,13 +155,15 @@ VOID UpdateWindowStatus(VOID){}
     [[NSUserDefaults standardUserDefaults] setObject:[sender representedObject] forKey:@"SerialPort"];
 }
 
-- (void)addSerialPortMenu
+- (void)addSerialPortAndPrinterMenu
 {
     NSMenu *calcMenu = [kmlMenu supermenu];
     NSMenu *ports = [[[NSMenu alloc] initWithTitle: NSLocalizedString(@"Serial Port",@"")] autorelease];
     NSMenuItem *item = [calcMenu insertItemWithTitle:[ports title] action:NULL keyEquivalent:@"" atIndex:[calcMenu indexOfItemWithSubmenu: kmlMenu] + 1];
     [ports setDelegate: self];
     [item setSubmenu: ports];
+    [[calcMenu insertItemWithTitle:NSLocalizedString(@"Printer",@"") action:@selector(showPrinter:) keyEquivalent:@"" atIndex:[calcMenu indexOfItem: item] + 1] setTarget: self];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(printerDidChange:) name:CalcPrinterDidChange object:nil];
 }
 
 - (void)addImportMenuItem
@@ -203,6 +225,7 @@ VOID UpdateWindowStatus(VOID){}
     [debugger release];
 //    [filesToOpen release];
     [kmlLogController release];
+    [printerController release];
     [prefController release];
     [documentController release];
     [super dealloc];
@@ -235,7 +258,7 @@ VOID UpdateWindowStatus(VOID){}
     [CalcPrefController registerDefaults];
     documentController = [[CalcDocumentController alloc] init];
     [self addImportMenuItem];
-    [self addSerialPortMenu];
+    [self addSerialPortAndPrinterMenu];
     [self populateNewCalcMenu];
 }
 

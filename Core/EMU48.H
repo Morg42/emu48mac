@@ -344,6 +344,9 @@ extern DWORD dwWaveVol;
 extern VOID  External(CHIPSET* w);
 extern VOID  RCKBp(CHIPSET* w);
 
+// Redeye.m
+extern VOID  IrPrinter(BYTE c);
+
 // Sound.m
 extern VOID  SoundOut(CHIPSET* w, WORD wOut);
 extern VOID  SoundBeep(DWORD dwFrequency, DWORD dwDuration);

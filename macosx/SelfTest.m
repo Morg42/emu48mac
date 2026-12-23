@@ -35,6 +35,7 @@
 //    clipboard  paste and copy numbers through a private clipboard
 //    sound     play tones and measure them
 //    battery   warn about a low battery and stop when it is charged
+//    print     print text and the display
 //    serial    send and receive text; the runner sends it back reversed
 //    kermitsend, kermitreceive  transfer a variable between two calculators
 //    card      create a memory card, attach it and store a number on it
@@ -68,7 +69,9 @@
 #import "CalcView.h"
 #import "files.h"
 #import "CardImporter.h"
+#import "PrinterWindowController.h"
 #import "SkinImporter.h"
+#import "printer.h"
 #import "sound.h"
 #import "stack.h"
 #import <objc/runtime.h>
@@ -1266,6 +1269,44 @@ static void RunKermitReceive(void)
 }
 
 
+#pragma mark - Printer
+
+static void RunPrint(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    CalcPrinter *printer = [CalcPrinter sharedPrinter];
+    RunProgram(@"\u00AB 0 DELAY \"48GX \u00E4\u00DF \u2192\u03C0\u221A\" PR1 DROP 123.5 PR1 CR PRLCD \u00BB");
+    Check(WaitUntil(^BOOL{ return [[[printer paper] lastObject] isKindOfClass: [PrintedGraphics class]] && [(PrintedGraphics *)[[printer paper] lastObject] height] >= 64; }),
+          @"print", [[printer paper] description]);
+    NSArray *paper = [printer paper];
+    Check([paper count] == 4 && [[paper subarrayWithRange: NSMakeRange(0, 3)] isEqualToArray: @[@"48GX \u00E4\u00DF \u2192\u03C0\u221A", @"123.5", @""]], @"printed text", [paper description]);
+
+    PrintedGraphics *screen = [paper lastObject];
+    NSUInteger x, y, black = 0;
+    if (![screen isKindOfClass: [PrintedGraphics class]])
+        return;
+    for (y = 0; y < [screen height]; ++y)
+        for (x = 0; x < [screen width]; ++x)
+            black += [screen isBlackAtX:x y:y];
+    Check(131 == [screen width] && 64 == [screen height] && black > 300 && black < 4000, @"printed display",
+          [NSString stringWithFormat: @"%lu x %lu, %lu black dots", (unsigned long)[screen width], (unsigned long)[screen height], (unsigned long)black]);
+
+    __block BOOL shown = NO;
+    __block NSUInteger pictures = 0;
+    RunInEventLoop(^{
+        for (NSWindow *window in [NSApp windows])
+            shown |= [window isVisible] && [[window windowController] isKindOfClass: [PrinterWindowController class]];
+        NSAttributedString *text = [[[[PrinterWindowController alloc] init] autorelease] printedText];
+        [text enumerateAttribute:NSAttachmentAttributeName inRange:NSMakeRange(0, [text length]) options:0 usingBlock:^(id value, NSRange range, BOOL *stop) { pictures += nil != value; }];
+    });
+    Check(shown && 1 == pictures, @"printer window", [NSString stringWithFormat: @"shown %d, %lu pictures", shown, (unsigned long)pictures]);
+    CheckInvisible();
+    CheckInput(@"after printing:");
+}
+
+
 #pragma mark - Memory card
 
 extern LPBYTE pbyPort2;
@@ -1624,6 +1665,8 @@ static void RunBlank(void)
             RunSound();
         else if ([scenario isEqualToString: @"battery"])
             RunBattery();
+        else if ([scenario isEqualToString: @"print"])
+            RunPrint();
         else if ([scenario isEqualToString: @"serial"])
             RunSerial();
         else if ([scenario isEqualToString: @"kermitsend"])

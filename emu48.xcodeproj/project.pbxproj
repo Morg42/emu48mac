@@ -13,9 +13,12 @@
 		CE4BF5381050ED7A00BE4206 /* CalcDebugPanelController.m in Sources */ = {isa = PBXBuildFile; fileRef = CE4BF5371050ED7A00BE4206 /* CalcDebugPanelController.m */; };
 		CE48AA062F00000100E48001 /* hptext.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA052F00000100E48001 /* hptext.m */; };
 		CE48AA042F00000100E48001 /* sound.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA032F00000100E48001 /* sound.m */; };
+		CE48AA102F00000100E48001 /* redeye.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA0F2F00000100E48001 /* redeye.m */; };
+		CE48AA122F00000100E48001 /* printer.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA112F00000100E48001 /* printer.m */; };
 		CE48AA0E2F00000100E48001 /* lowbat.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA0D2F00000100E48001 /* lowbat.m */; };
 		CE48AA0C2F00000100E48001 /* chipsetfile.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA0B2F00000100E48001 /* chipsetfile.m */; };
 		CE48AA0A2F00000100E48001 /* CardImporter.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA092F00000100E48001 /* CardImporter.m */; };
+		CE48AA142F00000100E48001 /* PrinterWindowController.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA132F00000100E48001 /* PrinterWindowController.m */; };
 		CE48AA082F00000100E48001 /* SkinImporter.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA072F00000100E48001 /* SkinImporter.m */; };
 		CE48AA022F00000100E48001 /* SelfTest.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA012F00000100E48001 /* SelfTest.m */; };
 		CE5CC4560F8C574700EFC5FE /* clear_log.tiff in Resources */ = {isa = PBXBuildFile; fileRef = CEBB14600F8ADB9F00F72D81 /* clear_log.tiff */; };
@@ -107,9 +110,12 @@
 		CE4BF5371050ED7A00BE4206 /* CalcDebugPanelController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CalcDebugPanelController.m; sourceTree = "<group>"; };
 		CE48AA052F00000100E48001 /* hptext.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = hptext.m; sourceTree = "<group>"; };
 		CE48AA032F00000100E48001 /* sound.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = sound.m; sourceTree = "<group>"; };
+		CE48AA0F2F00000100E48001 /* redeye.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = redeye.m; sourceTree = "<group>"; };
+		CE48AA112F00000100E48001 /* printer.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = printer.m; sourceTree = "<group>"; };
 		CE48AA0D2F00000100E48001 /* lowbat.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = lowbat.m; sourceTree = "<group>"; };
 		CE48AA0B2F00000100E48001 /* chipsetfile.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = chipsetfile.m; sourceTree = "<group>"; };
 		CE48AA092F00000100E48001 /* CardImporter.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CardImporter.m; sourceTree = "<group>"; };
+		CE48AA132F00000100E48001 /* PrinterWindowController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PrinterWindowController.m; sourceTree = "<group>"; };
 		CE48AA072F00000100E48001 /* SkinImporter.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SkinImporter.m; sourceTree = "<group>"; };
 		CE48AA012F00000100E48001 /* SelfTest.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SelfTest.m; sourceTree = "<group>"; };
 		CE5CC4630F8C577700EFC5FE /* settings.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = settings.icns; sourceTree = "<group>"; };
@@ -287,6 +293,7 @@
 				E53A6C7E05EDDA2100A800F4 /* rawlcd.m */,
 				CE48AA012F00000100E48001 /* SelfTest.m */,
 				CE48AA072F00000100E48001 /* SkinImporter.m */,
+				CE48AA132F00000100E48001 /* PrinterWindowController.m */,
 				CE48AA092F00000100E48001 /* CardImporter.m */,
 				CEC3838D0F26BE4A002F39C1 /* KmlLogController.h */,
 				CEC3838C0F26BE4A002F39C1 /* KmlLogController.m */,
@@ -396,6 +403,8 @@
 				CE48AA032F00000100E48001 /* sound.m */,
 				CE48AA0B2F00000100E48001 /* chipsetfile.m */,
 				CE48AA0D2F00000100E48001 /* lowbat.m */,
+				CE48AA112F00000100E48001 /* printer.m */,
+				CE48AA0F2F00000100E48001 /* redeye.m */,
 				CE48AA052F00000100E48001 /* hptext.m */,
 				CEB14C340F7C7090006F561E /* files.h */,
 				CEB14C330F7C7090006F561E /* files.m */,
@@ -572,10 +581,13 @@
 				CEC2CA6010669F2500FECD2D /* MixedButtonCell.m in Sources */,
 				CE48AA022F00000100E48001 /* SelfTest.m in Sources */,
 				CE48AA082F00000100E48001 /* SkinImporter.m in Sources */,
+				CE48AA142F00000100E48001 /* PrinterWindowController.m in Sources */,
 				CE48AA0A2F00000100E48001 /* CardImporter.m in Sources */,
 				CE48AA042F00000100E48001 /* sound.m in Sources */,
 				CE48AA0C2F00000100E48001 /* chipsetfile.m in Sources */,
 				CE48AA0E2F00000100E48001 /* lowbat.m in Sources */,
+				CE48AA122F00000100E48001 /* printer.m in Sources */,
+				CE48AA102F00000100E48001 /* redeye.m in Sources */,
 				CE48AA062F00000100E48001 /* hptext.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
