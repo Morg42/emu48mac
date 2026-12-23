@@ -988,10 +988,47 @@ static void RunOnKey(void)
     Check(WaitForStack(321654987, [kDigits doubleValue]), @"stack after switching off and on", StackDescription());
 }
 
+// Titles of a menu in the menu bar; a group in brackets is a submenu's.
+static NSString *MenuDescription(NSMenu *menu)
+{
+    NSMutableArray *titles = [NSMutableArray array];
+    if ([[menu delegate] respondsToSelector: @selector(menuNeedsUpdate:)])
+        [[menu delegate] menuNeedsUpdate: menu];
+    for (NSMenuItem *item in [menu itemArray])
+    {
+        if ([item isHidden] || [item isSeparatorItem] || [item isAlternate])    // AppKit adds alternates
+            continue;
+        NSString *title = [item state] ? [[item title] stringByAppendingString: @"*"] : [item title];
+        [titles addObject: [item submenu] ? [NSString stringWithFormat: @"%@ [%@]", title, MenuDescription([item submenu])] : title];
+    }
+    return [titles componentsJoinedByString: @", "];
+}
+
+static void CheckMenus(void)
+{
+    __block NSString *file = nil, *calc = nil;
+    RunInEventLoop(^{
+        for (NSMenuItem *item in [[NSApp mainMenu] itemArray])
+        {
+            if ([[[item submenu] title] isEqualToString: @"File"])
+                file = [MenuDescription([item submenu]) retain];
+            if ([[[item submenu] title] isEqualToString: @"Calc"])
+                calc = [MenuDescription([item submenu]) retain];
+        }
+    });
+    Check([file hasPrefix: @"Switch Calculator ["] && [file hasSuffix: @"Empty Calculator, Choose File…], Close, Save State, Save State As…, Import Object…, Export Object…, Page Setup..., Print..."], @"File menu", file);
+    // The check mark needs a skin that is in the list.
+    NSString *mark = [[[Backend() selfTestKmlPath] stringByStandardizingPath] hasPrefix: [[NSBundle mainBundle] bundlePath]] ? @"*" : @"";
+    NSString *start = [NSString stringWithFormat: @"Backup, Restore, Change Skin [Eric's Real 48GX for 800x600, Jemac's Gx%@], Import Skin…, Serial Port [None*", mark];
+    Check([calc hasPrefix: start] && [calc hasSuffix: @"], Printer, Reset"], @"Calc menu", calc);
+}
+
 static void RunClose(void)
 {
-    if (CheckOpened())
-        CheckClose(@"close");
+    if (!CheckOpened())
+        return;
+    CheckMenus();
+    CheckClose(@"close");
 }
 
 // Quits like the menu item; the process exits through NSApp from here on.

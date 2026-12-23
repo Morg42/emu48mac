@@ -133,6 +133,8 @@ VOID UpdateWindowStatus(VOID){}
 {
     if (menu == newCalcMenu)
         [self updateCalculatorMenu];
+    else if (menu == kmlMenu)
+        [self populateChangeKmlMenu];
     else
         [self updateSerialPortMenu: menu];
 }
@@ -186,11 +188,12 @@ VOID UpdateWindowStatus(VOID){}
     [self updateCalculatorMenu];
     [fileMenu removeItemAtIndex: [fileMenu indexOfItemWithTarget:nil andAction:@selector(openDocument:)]];
     for (NSMenuItem *item in [[[fileMenu itemArray] copy] autorelease])
-        if ([[item submenu] indexOfItemWithTarget:nil andAction:@selector(clearRecentDocuments:)] >= 0)
+        if ([item submenu] && [item submenu] != newCalcMenu)       // Open Recent
             [fileMenu removeItem: item];
 
     const NSInteger skins = [calcMenu indexOfItemWithSubmenu: kmlMenu];
     [[calcMenu itemAtIndex: skins] setTitle: NSLocalizedString(@"Change Skin",@"")];
+    [kmlMenu setDelegate: self];
     [[calcMenu insertItemWithTitle:NSLocalizedString(@"Import Skin…",@"") action:@selector(importSkin:) keyEquivalent:@"" atIndex:skins + 1] setTarget: self];
 }
 
@@ -441,6 +444,7 @@ VOID UpdateWindowStatus(VOID){}
         [mi setTarget: backend];
         [mi setAction: changeKmlAction];
         [mi setRepresentedObject: calcPath];
+        [mi setState: [calcPath isEqualToString: [backend skinPath]]];
         [kmlMenu addItem: mi];
         [mi release];
     }
