@@ -96,6 +96,7 @@
 #define DOLIST              0x02A74
 #define DOARRAY             0x029E8
 #define DOALGEBRAIC         0x02AB8
+#define AVMEM               0x807ED     // free memory of an HP 48G, in units of 5 nibbles
 #define TAP_HOLD            0.015       // shorter than a human click
 #define TAP_GAP             0.060
 #define TIMEOUT             8.0
@@ -464,9 +465,13 @@ static BOOL CheckOpened(void)
         && CheckSingleCalculator(@"one calculator");
 }
 
+// Answers the question of a new calculator, which has no memory for the stack until then.
 static void DeclineMemoryRecovery(void)
 {
-    Tap(kKeyF);
+    int attempts = 3;
+    do
+        Tap(kKeyF);
+    while (!WaitUntil(^BOOL{ return 0 != Read5(AVMEM); }) && --attempts > 0);
     WaitUntilIdle();
 }
 
