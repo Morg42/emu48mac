@@ -103,18 +103,14 @@ JEMAC skin.
 
 # Changelog
 
-## 1.69.0 (not released yet)
-
-* Add a window that copies files between a real HP 48GX and the Mac or the emulated
-  calculator: Calc > Transfer… It was tested between emulated calculators, but not yet
-  with a real one.
-
-## 1.68.0 (2026-12-23)
+## 1.68.0 (2026-12-24)
 
 * Add a serial port: Calc > Serial Port connects the calculator to a serial port of the
   Mac, such as a USB converter with the cable of a real HP 48. It was tested with an
   HP 48GX on a Prolific converter: Kermit transfers of up to 32 KB in both directions
   arrived unchanged.
+* Add a window that copies files between a real HP 48GX and the Mac or the emulated
+  calculator: Calc > Transfer… It was tested with a real HP 48GX, too.
 * Add a printer: what the calculator prints by infrared, for example with `PR1` or
   `PRLCD`, appears in the window Calc > Printer.
 * File > Print prints a picture of the calculator, or the paper of the Printer window.
