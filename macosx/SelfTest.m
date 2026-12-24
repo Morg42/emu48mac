@@ -739,6 +739,16 @@ static void RunCpu(void)
         CheckSleepWithOnKey();
         SwitchToState(SM_RUN);
     });
+    __block int late = 0;
+    RunInEventLoop(^{
+        for (int i = 0; i < 200; ++i)
+        {
+            SwitchToState(SM_SLEEP);
+            SwitchToState(SM_RUN);
+            late += SM_RUN != nState;
+        }
+    });
+    Check(0 == late, @"runs after a pause", [NSString stringWithFormat: @"%d of 200 times not yet", late]);
     CheckInput(@"after running instructions:");
 }
 
@@ -814,6 +824,12 @@ static void RunSound(void)
 
 #pragma mark - Clipboard
 
+// The names of pasteboardWithUniqueName are the same in test apps that run at once.
+static NSPasteboard *PrivatePasteboard(void)
+{
+    return [NSPasteboard pasteboardWithName: [[NSUUID UUID] UUIDString]];
+}
+
 static DWORD PrologOnLevel1(void)
 {
     __block DWORD prolog = 0;
@@ -828,7 +844,7 @@ static DWORD Drop(NSData *content)
     NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent: [[NSUUID UUID] UUIDString]];
     [content writeToFile:path atomically:YES];
     RunInEventLoop(^{
-        NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName];
+        NSPasteboard *pasteboard = PrivatePasteboard();
         [pasteboard declareTypes:@[NSFilenamesPboardType] owner:nil];
         [pasteboard setPropertyList:@[path] forType:NSFilenamesPboardType];
         [[[[CalcStack alloc] init] autorelease] pasteFromPasteboard: pasteboard];
@@ -843,7 +859,7 @@ static DWORD Paste(NSString *text)
 {
     __block DWORD prolog = 0;
     RunInEventLoop(^{
-        NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName];
+        NSPasteboard *pasteboard = PrivatePasteboard();
         [pasteboard declareTypes:@[NSPasteboardTypeString] owner:nil];
         [pasteboard setString:text forType:NSPasteboardTypeString];
         [[[[CalcStack alloc] init] autorelease] pasteFromPasteboard: pasteboard];
@@ -858,7 +874,7 @@ static NSString *Copy(void)
 {
     __block NSString *text = nil;
     RunInEventLoop(^{
-        NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName];
+        NSPasteboard *pasteboard = PrivatePasteboard();
         CalcStack *stack = [[[CalcStack alloc] initWithError: NULL] autorelease];
         [stack copyToPasteboard: pasteboard];
         text = [[pasteboard stringForType: NSPasteboardTypeString] copy];
