@@ -515,6 +515,7 @@ UINT SwitchToState(UINT nNewState)
 			bInterrupt = (nDbgState == DBG_OFF) && (Chipset.Shutdn || Chipset.SoftInt);
 			ResumeDebugger();
 			SetEvent(hEventShutdn);			// leave sleep state
+			while (nState!=nNextState) Sleep(0);
 			break;
 		case SM_INVALID: // -> Invalid
 			nNextState = SM_INVALID;
