@@ -38,6 +38,7 @@
 //    print     print text and the display
 //    serial    send and receive text; the runner sends it back reversed
 //    unplugged  use the serial port after the runner has unplugged it
+//    replugged  the same, after the runner has also plugged it in again
 //    kermitsend, kermitreceive  transfer a variable between two calculators
 //    card      create a memory card, attach it and store a number on it
 //    cardimport  use the cards of an m48 document and a packed image
@@ -1377,6 +1378,17 @@ static void RunUnplugged(void)
     CheckInput(@"after unplugging:");
 }
 
+static void RunReplugged(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    RunProgram(@"\u00AB \"Hello from an HP 48\" XMIT DROP 2 WAIT \"Back on an HP 48\" XMIT DROP 5 STIME 16 SRECV \u00BB");
+    Check(WaitForStack(1, NAN), @"receive from a port that came back", StackDescription());
+    NSString *received = RunProgram(@"\u00AB DROP CLOSEIO \u00BB");
+    Check([received isEqualToString: @"84 PH na no kcaB"], @"text from a port that came back", received);
+}
+
 static void RunKermitSend(void)
 {
     if (!CheckOpened())
@@ -1841,6 +1853,8 @@ static void RunBlank(void)
             RunSerial();
         else if ([scenario isEqualToString: @"unplugged"])
             RunUnplugged();
+        else if ([scenario isEqualToString: @"replugged"])
+            RunReplugged();
         else if ([scenario isEqualToString: @"kermitsend"])
             RunKermitSend();
         else if ([scenario isEqualToString: @"kermitreceive"])

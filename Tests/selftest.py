@@ -28,6 +28,7 @@ import zipfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
+from enum import Enum, auto
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "Tools"))
@@ -51,6 +52,13 @@ SKINS = ROOT / "Calculators"
 ROM = SKINS / "ROM.48G"
 
 
+class Plug(Enum):
+    """What can happen to the converter at the serial port."""
+
+    PULLED = auto()
+    REPLACED = auto()   # pulled and plugged in again: a new device with the same name
+
+
 @dataclass
 class Launch:
     """One start of the test app; without a document it opens what a user would see.
@@ -58,8 +66,8 @@ class Launch:
     settings override the app's preferences for this start only. prepare changes
     the home folder before; its AssertionError is a failed check. With an answer
     the app gets a serial port: it is called with received bytes until it returns
-    some to send back, or None to unplug it. A partner runs at the same time in a
-    home folder of its own, with a serial cable between both.
+    some to send back, or what happens to the port. A partner runs at the same time
+    in a home folder of its own, with a serial cable between both.
     """
 
     scenario: str
@@ -67,7 +75,7 @@ class Launch:
     stalls: bool = False
     settings: dict[str, str] = field(default_factory=dict)
     prepare: Callable[[Path], None] | None = None
-    answer: Callable[[bytes], bytes | None] | None = None
+    answer: Callable[[bytes], bytes | Plug] | None = None
     partner: "Launch | None" = None
 
 
@@ -218,7 +226,10 @@ def cases() -> list[Case]:
         Case("low battery", [Launch("battery", first)]),
         Case("serial port", [
             Launch("serial", first, answer=lambda received: received[::-1] if received.endswith(b"HP 48") else b""),
-            Launch("unplugged", first, answer=lambda received: None if received.endswith(b"HP 48") else b""),
+            Launch("unplugged", first, answer=lambda received: Plug.PULLED if received.endswith(b"HP 48") else b""),
+            Launch("replugged", first, answer=lambda received: (
+                received[::-1] if received.endswith(b"Back on an HP 48") else Plug.REPLACED if received.endswith(b"HP 48") else b""
+            )),
             Launch("kermitsend", first, partner=Launch("kermitreceive", first)),
         ]),
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
@@ -249,15 +260,32 @@ def stall(process: subprocess.Popen[str]) -> None:
 
 
 class SerialLine:
-    """Pseudo terminals that the app can open like a serial port, and what is behind them."""
+    """Pseudo terminals that the app can open like a serial port, and what is behind them.
 
-    def __init__(self, ports: int) -> None:
-        self.masters, slaves = zip(*(pty.openpty() for _ in range(ports)))
-        self.slaves = slaves            # kept open, or the line would hang up between two programs
-        for slave in slaves:
-            tty.setraw(slave)
-        self.names = [os.ttyname(slave) for slave in slaves]
+    The app gets the names of links in folder, which stay the same when a port is replaced.
+    """
+
+    def __init__(self, ports: int, folder: Path) -> None:
+        self.names = [str(folder / f"cu.port{number}") for number in range(ports)]
+        self.masters: list[int] = []
+        self.slaves: list[int] = []     # kept open, or the line would hang up between two programs
         self.ended = threading.Event()
+        for name in self.names:
+            self.plug(name)
+
+    def plug(self, name: str) -> None:
+        """Add a port and let name lead to it."""
+        master, slave = pty.openpty()
+        tty.setraw(slave)
+        self.masters.append(master)
+        self.slaves.append(slave)
+        Path(name).unlink(missing_ok=True)
+        Path(name).symlink_to(os.ttyname(slave))
+
+    def pull(self) -> None:
+        """Hang up all ports, like converters that are pulled out."""
+        while self.masters:
+            os.close(self.masters.pop())
 
     def connect(self) -> None:
         """Pass on everything between two ports, like a cable."""
@@ -266,35 +294,33 @@ class SerialLine:
             for port in select.select([first, second], [], [], 0.05)[0]:
                 os.write(second if port == first else first, os.read(port, 1024))
 
-    def answer(self, reply: Callable[[bytes], bytes | None]) -> None:
-        """Send back what reply returns for all bytes received so far; None unplugs the line."""
+    def answer(self, reply: Callable[[bytes], bytes | Plug]) -> None:
+        """Do what reply returns for all bytes received since the last answer."""
         received = b""
         while not self.ended.is_set():
             if select.select(self.masters, [], [], 0.05)[0]:
                 received += os.read(self.masters[0], 1024)
-                sent = reply(received)
-                if sent is None:
-                    return self.unplug()
-                if sent:
-                    os.write(self.masters[0], sent)
+                answer = reply(received)
+                if isinstance(answer, Plug):
+                    self.pull()
+                    if answer is Plug.REPLACED:
+                        self.plug(self.names[0])
+                elif answer:
+                    os.write(self.masters[0], answer)
+                if answer:
                     received = b""
-
-    def unplug(self) -> None:
-        """Hang up, like a converter that is pulled out."""
-        for port in self.masters:
-            os.close(port)
-        self.masters = ()
 
     def close(self) -> None:
         self.ended.set()
-        for port in (*self.masters, *self.slaves):
+        self.pull()
+        for port in self.slaves:
             os.close(port)
 
 
 def run_with_serial_line(launch: Launch, home: Path) -> list[str]:
     """Run the app, and its partner, with something at the other end of the serial port."""
     apps = [launch, launch.partner] if launch.partner else [launch]
-    line = SerialLine(len(apps))
+    line = SerialLine(len(apps), home)
     behind = threading.Thread(target=line.connect if launch.partner else lambda: line.answer(launch.answer), daemon=True)
     behind.start()
     try:

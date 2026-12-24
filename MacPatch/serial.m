@@ -34,6 +34,7 @@
 #define BITS_PER_BYTE   11              // start bit, 8 data bits and 2 stop bits
 #define SEND_AHEAD      0.002           // seconds that the Mac may be behind the calculator
 #define CLOSE_DELAY     0.025           // for the last byte, as a real calculator needs
+#define REOPEN_INTERVAL 0.5             // seconds between attempts to find a lost port again
 
 static pthread_mutex_t gLock = PTHREAD_MUTEX_INITIALIZER;   // for all below
 static int       gPort = -1;
@@ -83,21 +84,67 @@ static void AddReceived(const BYTE *bytes, UINT count)
     pthread_mutex_unlock(&gLock);
 }
 
+static void SetBaudRate(int port)
+{
+    struct termios settings;
+    speed_t speed = BaudRate();
+    if (0 != tcgetattr(port, &settings))
+        return;
+    cfmakeraw(&settings);					// parity is emulated by software
+    settings.c_cflag |= CLOCAL | CREAD | CSTOPB;
+    settings.c_cflag &= ~CRTSCTS;
+    cfsetspeed(&settings, B9600);
+    tcsetattr(port, TCSANOW, &settings);
+    ioctl(port, IOSSIOSPEED, &speed);		// any rate, unlike cfsetspeed()
+}
+
+// Opens the chosen port. Returns -1 without one, and with errno set if it cannot be opened.
+static int OpenPort(void)
+{
+    int port = -1;
+    @autoreleasepool
+    {
+        NSString *device = [[NSUserDefaults standardUserDefaults] stringForKey: @"SerialPort"];
+        errno = 0;
+        if ([device length] > 0)
+            port = open([device fileSystemRepresentation], O_RDWR | O_NOCTTY | O_NONBLOCK);
+    }
+    if (-1 != port)
+    {
+        ioctl(port, TIOCEXCL);
+        SetBaudRate(port);
+        tcflush(port, TCIOFLUSH);
+    }
+    return port;
+}
+
+// Puts the port in the place of the lost one once it is there again, for example plugged in.
+static BOOL ReopenPort(void)
+{
+    const int port = OpenPort();
+    if (-1 == port)
+        return NO;
+    dup2(port, gPort);						// other threads go on using gPort
+    close(port);
+    return YES;
+}
+
 // Whether the last read or write failed because the port is gone, for example unplugged.
 static BOOL IsPortLost(void)
 {
     return EAGAIN != errno && EINTR != errno;
 }
 
-// Sends and receives while the port is open. Without the port, bytes are sent into the void.
+// Sends and receives while the port is open. While it is lost, bytes are sent into the void.
 static void *SerialThread(void *unused)
 {
     BOOL lost = NO;
+    double reopenAt = 0;
     pthread_setname_np("emu48.serial");
     pthread_mutex_lock(&gLock);
     while (gRunning)
     {
-        const double wait = gSending ? gSentUntil - SEND_AHEAD - Now() : 1;
+        const double wait = gSending ? gSentUntil - SEND_AHEAD - Now() : lost ? REOPEN_INTERVAL : 1;
         if (gSending && wait <= 0)
         {
             const double start = fmax(Now(), gSentUntil);
@@ -136,6 +183,11 @@ static void *SerialThread(void *unused)
         }
         else if (events[1].revents & (POLLHUP | POLLERR | POLLNVAL))
             lost = YES;
+        if (lost && Now() >= reopenAt)
+        {
+            lost = !ReopenPort();
+            reopenAt = Now() + REOPEN_INTERVAL;
+        }
         pthread_mutex_lock(&gLock);
     }
     pthread_mutex_unlock(&gLock);
@@ -148,26 +200,18 @@ BOOL CommOpen(LPTSTR strWirePort,LPTSTR strIrPort)
     if (Chipset.IORam[IR_CTRL] & EIRU)		// the infrared line is not connected
         return NO;
 
-    @autoreleasepool
+    gPort = OpenPort();
+    if (-1 == gPort)
     {
-        NSString *device = [[NSUserDefaults standardUserDefaults] stringForKey: @"SerialPort"];
-        if (0 == [device length])
-            return NO;
-        gPort = open([device fileSystemRepresentation], O_RDWR | O_NOCTTY | O_NONBLOCK);
-        if (-1 == gPort)
-        {
-            NSLog(@"Cannot open %@: %s", device, strerror(errno));
-            return NO;
-        }
+        if (0 != errno)
+            NSLog(@"Cannot open the serial port: %s", strerror(errno));
+        return NO;
     }
-    ioctl(gPort, TIOCEXCL);
     pipe(gWakeUp);
     fcntl(gWakeUp[0], F_SETFL, O_NONBLOCK);
     gReadAt = gCount = 0;
     gSending = NO;
     gSentUntil = 0;
-    CommSetBaud();
-    tcflush(gPort, TCIOFLUSH);
     CommTxBRK();							// update BRK condition
     gRunning = YES;
     pthread_create(&gThread, NULL, SerialThread, NULL);
@@ -203,16 +247,8 @@ VOID CommClose(VOID)
 
 VOID CommSetBaud(VOID)
 {
-    struct termios settings;
-    speed_t speed = BaudRate();
-    if (-1 == gPort || 0 != tcgetattr(gPort, &settings))
-        return;
-    cfmakeraw(&settings);					// parity is emulated by software
-    settings.c_cflag |= CLOCAL | CREAD | CSTOPB;
-    settings.c_cflag &= ~CRTSCTS;
-    cfsetspeed(&settings, B9600);
-    tcsetattr(gPort, TCSANOW, &settings);
-    ioctl(gPort, IOSSIOSPEED, &speed);		// any rate, unlike cfsetspeed()
+    if (-1 != gPort)
+        SetBaudRate(gPort);
 }
 
 BOOL UpdateUSRQ(VOID)						// USRQ handling
