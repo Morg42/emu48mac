@@ -42,6 +42,7 @@
 //    kermitsend, kermitreceive  transfer a variable between two calculators
 //    transfer  copy files between the Mac and a calculator in SERVER mode
 //    transferwindow  the same with the window; its alerts get the first button
+//    lendport  let the Mac use the port that the calculator has open
 //    card      create a memory card, attach it and store a number on it
 //    cardimport  use the cards of an m48 document and a packed image
 //    cardagain  expects the number on the card, then removes the card
@@ -78,6 +79,7 @@
 #import "TransferWindowController.h"
 #import "printer.h"
 #import "remotecalc.h"
+#import "serial.h"
 #import "sound.h"
 #import "stack.h"
 #import <objc/runtime.h>
@@ -1577,6 +1579,57 @@ static void RunTransferWindow(void)
 }
 
 
+// What arrives at the other end of the cable within a second.
+static NSString *Arrived(SerialLink *link)
+{
+    NSMutableString *text = [NSMutableString string];
+    int byte;
+    while (-1 != (byte = [link readByteWithTimeout: 1]))
+        [text appendFormat: @"%c", byte];
+    return text;
+}
+
+static void RunLendPort(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSString *port = [defaults stringForKey: @"SerialPort"];
+    SerialLink *farEnd = [[[SerialLink alloc] initWithDevice:[defaults stringForKey: @"TransferPort"] baudRate:9600 error:NULL] autorelease];
+    RunProgram(@"\u00AB \"one\" XMIT \u00BB");
+    NSString *text = Arrived(farEnd);
+    Check([text isEqualToString: @"one"], @"the calculator has the port", text);
+
+    BorrowSerialDevice(port);
+    NSError *error = nil;
+    SerialLink *link = [[SerialLink alloc] initWithDevice:port baudRate:9600 error:&error];
+    Check(nil != link && [link write: Latin1(@"mac")], @"the Mac gets the port", [error description]);
+    NSString *sent = RunProgram(@"\u00AB DROP \"two\" XMIT \u00BB");
+    Check([sent isEqualToString: @"1"], @"the calculator goes on without it", sent);
+    text = Arrived(farEnd);
+    Check([text isEqualToString: @"mac"], @"only the Mac uses it", text);
+    [link release];
+    ReturnSerialDevice();
+    [NSThread sleepForTimeInterval: 1.5];
+    RunProgram(@"\u00AB DROP \"three\" XMIT \u00BB");
+    text = Arrived(farEnd);
+    Check([text isEqualToString: @"three"], @"the calculator gets it back", text);
+
+    // Nobody answers at the other end, but the window must get as far as asking.
+    __block TransferWindowController *window = nil;
+    RunInWindow(nil, 0, ^{ window = [[TransferWindowController alloc] init]; });
+    RunInWindow(window, 5, ^{});
+    Check(RunInWindow(window, 40, ^{ [window toggleConnection: nil]; }) && [gExpectedAlert containsString: @"does not answer"], @"the window takes the port", gExpectedAlert);
+    [farEnd discardInput];
+    [NSThread sleepForTimeInterval: 1.5];
+    RunProgram(@"\u00AB DROP \"four\" XMIT \u00BB");
+    text = Arrived(farEnd);
+    Check([text hasSuffix: @"four"], @"and returns it", text);
+    CheckInput(@"after lending the port:");
+}
+
+
 #pragma mark - Printer
 
 // Prints to a file; returns a picture of the first page, or nil.
@@ -1891,7 +1944,7 @@ static void RunBlank(void)
 // Unexpected alerts become failed checks: nobody is there to answer them.
 + (void)interceptAlerts
 {
-    BOOL expected = [@[@"norom", @"firststart", @"badrom", @"badskin", @"foreigncard", @"transferwindow"] containsObject: [self scenario]];
+    BOOL expected = [@[@"norom", @"firststart", @"badrom", @"badskin", @"foreigncard", @"transferwindow", @"lendport"] containsObject: [self scenario]];
     Method show = class_getInstanceMethod([NSAlert class], @selector(runModal));
     method_setImplementation(show, imp_implementationWithBlock(^NSModalResponse(NSAlert *alert) {
         NSString *text = [NSString stringWithFormat: @"%@ %@", [alert messageText], [alert informativeText]];
@@ -2030,6 +2083,8 @@ static void RunBlank(void)
             RunTransfer();
         else if ([scenario isEqualToString: @"transferwindow"])
             RunTransferWindow();
+        else if ([scenario isEqualToString: @"lendport"])
+            RunLendPort();
         else if ([scenario isEqualToString: @"card"])
             RunCard();
         else if ([scenario isEqualToString: @"cardimport"])

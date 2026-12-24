@@ -117,6 +117,7 @@
 		CE48AA052F00000100E48001 /* hptext.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = hptext.m; sourceTree = "<group>"; };
 		CE48AA032F00000100E48001 /* sound.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = sound.m; sourceTree = "<group>"; };
 		CE48AA0F2F00000100E48001 /* redeye.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = redeye.m; sourceTree = "<group>"; };
+		CE48AA402F00000100E48001 /* serial.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = serial.h; sourceTree = "<group>"; };
 		CE48AA212F00000100E48001 /* seriallink.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = seriallink.h; sourceTree = "<group>"; };
 		CE48AA222F00000100E48001 /* seriallink.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = seriallink.m; sourceTree = "<group>"; };
 		CE48AA242F00000100E48001 /* kermit.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = kermit.h; sourceTree = "<group>"; };
@@ -426,6 +427,7 @@
 				CE48AA032F00000100E48001 /* sound.m */,
 				CE48AA0B2F00000100E48001 /* chipsetfile.m */,
 				CE48AA0D2F00000100E48001 /* lowbat.m */,
+				CE48AA402F00000100E48001 /* serial.h */,
 				CE48AA212F00000100E48001 /* seriallink.h */,
 				CE48AA222F00000100E48001 /* seriallink.m */,
 				CE48AA242F00000100E48001 /* kermit.h */,

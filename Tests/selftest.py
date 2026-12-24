@@ -244,6 +244,7 @@ def cases() -> list[Case]:
         ]),
         Case("transfer with a calculator", [Launch("transfer", first, cable=Cable.GOOD)]),
         Case("transfer over a noisy cable", [Launch("transfer", first, cable=Cable.NOISY)]),
+        Case("port lent to the Mac", [Launch("lendport", first, cable=Cable.GOOD)]),
         Case("transfer window", [Launch("transferwindow", first, cable=Cable.GOOD)]),
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
         Case("skins without a ROM", [

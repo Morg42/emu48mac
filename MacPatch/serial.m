@@ -14,6 +14,7 @@
 #import "pch.h"
 #import "EMU48.H"
 #import "IO.H"
+#import "serial.h"
 #import "seriallink.h"
 #import <Foundation/Foundation.h>
 #import <fcntl.h>
@@ -46,6 +47,9 @@ static double    gSentUntil = 0;        // when the line gets idle
 static BYTE      gReceived[4096];       // ring buffer
 static UINT      gReadAt = 0;
 static UINT      gCount = 0;
+static NSString *gHeldDevice = nil;     // what gPort is open for
+static NSString *gLentDevice = nil;     // what the Mac uses itself
+static pthread_cond_t gReleased = PTHREAD_COND_INITIALIZER;     // gHeldDevice became nil
 
 static double Now(void)
 {
@@ -83,7 +87,8 @@ static void AddReceived(const BYTE *bytes, UINT count)
     pthread_mutex_unlock(&gLock);
 }
 
-// Opens the chosen port. Returns -1 without one, and with errno set if it cannot be opened.
+// Opens the chosen port; gLock must be held. Returns -1 without one or while the Mac uses
+// it, and with errno set if it cannot be opened.
 static int OpenPort(void)
 {
     int port = -1;
@@ -91,8 +96,13 @@ static int OpenPort(void)
     {
         NSString *device = [[NSUserDefaults standardUserDefaults] stringForKey: @"SerialPort"];
         errno = 0;
-        if ([device length] > 0)
+        if ([device length] > 0 && ![device isEqualToString: gLentDevice])
             port = OpenSerialDevice(device, BaudRate());	// parity is emulated by software
+        if (-1 != port)
+        {
+            [gHeldDevice release];
+            gHeldDevice = [device copy];
+        }
     }
     return port;
 }
@@ -100,12 +110,52 @@ static int OpenPort(void)
 // Puts the port in the place of the lost one once it is there again, for example plugged in.
 static BOOL ReopenPort(void)
 {
+    pthread_mutex_lock(&gLock);
     const int port = OpenPort();
-    if (-1 == port)
-        return NO;
-    dup2(port, gPort);						// other threads go on using gPort
-    close(port);
-    return YES;
+    if (-1 != port)
+    {
+        dup2(port, gPort);					// other threads go on using gPort
+        close(port);
+    }
+    pthread_mutex_unlock(&gLock);
+    return -1 != port;
+}
+
+// Tells BorrowSerialDevice() that the port is closed; gLock must be held.
+static void NoteReleased(void)
+{
+    [gHeldDevice release];
+    gHeldDevice = nil;
+    pthread_cond_broadcast(&gReleased);
+}
+
+// Closes the port but keeps gPort valid for other threads; gLock must be held.
+static void ReleasePort(void)
+{
+    const int nowhere = open("/dev/null", O_RDWR);
+    dup2(nowhere, gPort);
+    close(nowhere);
+    NoteReleased();
+}
+
+void BorrowSerialDevice(NSString *device)
+{
+    pthread_mutex_lock(&gLock);
+    [gLentDevice release];
+    gLentDevice = [device copy];
+    if ([gHeldDevice isEqualToString: device])
+        WakeUpThread();
+    while ([gHeldDevice isEqualToString: device])
+        pthread_cond_wait(&gReleased, &gLock);
+    pthread_mutex_unlock(&gLock);
+}
+
+void ReturnSerialDevice(void)
+{
+    pthread_mutex_lock(&gLock);
+    [gLentDevice release];
+    gLentDevice = nil;
+    pthread_mutex_unlock(&gLock);
 }
 
 // Whether the last read or write failed because the port is gone, for example unplugged.
@@ -123,6 +173,11 @@ static void *SerialThread(void *unused)
     pthread_mutex_lock(&gLock);
     while (gRunning)
     {
+        if (gHeldDevice && [gHeldDevice isEqualToString: gLentDevice])
+        {
+            ReleasePort();
+            lost = YES;
+        }
         const double wait = gSending ? gSentUntil - SEND_AHEAD - Now() : lost ? REOPEN_INTERVAL : 1;
         if (gSending && wait <= 0)
         {
@@ -179,15 +234,18 @@ BOOL CommOpen(LPTSTR strWirePort,LPTSTR strIrPort)
     if (Chipset.IORam[IR_CTRL] & EIRU)		// the infrared line is not connected
         return NO;
 
+    pthread_mutex_lock(&gLock);
     gPort = OpenPort();
     if (-1 == gPort)
     {
         if (0 != errno)
             NSLog(@"Cannot open the serial port: %s", strerror(errno));
+        pthread_mutex_unlock(&gLock);
         return NO;
     }
     pipe(gWakeUp);
     fcntl(gWakeUp[0], F_SETFL, O_NONBLOCK);
+    pthread_mutex_unlock(&gLock);
     gReadAt = gCount = 0;
     gSending = NO;
     gSentUntil = 0;
@@ -218,10 +276,13 @@ VOID CommClose(VOID)
     pthread_mutex_unlock(&gLock);
     WakeUpThread();
     pthread_join(gThread, NULL);
+    pthread_mutex_lock(&gLock);
     close(gPort);
     close(gWakeUp[0]);
     close(gWakeUp[1]);
     gPort = gWakeUp[0] = gWakeUp[1] = -1;
+    NoteReleased();
+    pthread_mutex_unlock(&gLock);
 }
 
 VOID CommSetBaud(VOID)

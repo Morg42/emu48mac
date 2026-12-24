@@ -6,6 +6,7 @@
 #import "TransferWindowController.h"
 #import "folderplace.h"
 #import "remotecalc.h"
+#import "serial.h"
 
 #define WINDOW_WIDTH    820
 #define WINDOW_HEIGHT   480
@@ -139,7 +140,7 @@ static NSString * const kFolderSetting = @"TransferFolder";
     if ([[error domain] isEqualToString: RemoteCalculatorErrorDomain] && RemoteCalculatorErrorNoDirectory == [error code])
         return NSLocalizedString(@"The directory does not exist any more.",@"");
     if ([[error domain] isEqualToString: NSPOSIXErrorDomain] && EBUSY == [error code])
-        return NSLocalizedString(@"Another program uses the serial port. If it is the emulated calculator, run CLOSEIO there.",@"");
+        return NSLocalizedString(@"Another program uses the serial port.",@"");
     return [error localizedDescription];
 }
 
@@ -292,6 +293,7 @@ static NSString * const kFolderSetting = @"TransferFolder";
     __block RemoteCalculator *calculator = nil;
     [self perform:NSLocalizedString(@"Connecting\u2026",@"") work:^NSError *{
         NSError *error = nil;
+        BorrowSerialDevice(device);
         SerialLink *link = [[[SerialLink alloc] initWithDevice:device baudRate:BAUD_RATE error:&error] autorelease];
         if (nil == link)
             return error;
@@ -306,6 +308,8 @@ static NSString * const kFolderSetting = @"TransferFolder";
             [self loadPane:calculatorPane selecting:nil];
         }
         [calculator release];
+        if (error)
+            ReturnSerialDevice();
     }];
 }
 
@@ -317,6 +321,7 @@ static NSString * const kFolderSetting = @"TransferFolder";
         return nil;
     } completion:^(NSError *error) {
         [calculatorPane setPlace: nil];
+        ReturnSerialDevice();
     }];
 }
 
