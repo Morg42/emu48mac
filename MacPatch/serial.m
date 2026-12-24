@@ -14,13 +14,12 @@
 #import "pch.h"
 #import "EMU48.H"
 #import "IO.H"
+#import "seriallink.h"
 #import <Foundation/Foundation.h>
-#import <IOKit/serial/ioss.h>
 #import <fcntl.h>
 #import <poll.h>
 #import <pthread.h>
 #import <sys/ioctl.h>
-#import <termios.h>
 
 #define INTERRUPT ((void)(Chipset.SoftInt=TRUE,bInterrupt=TRUE))
 
@@ -84,20 +83,6 @@ static void AddReceived(const BYTE *bytes, UINT count)
     pthread_mutex_unlock(&gLock);
 }
 
-static void SetBaudRate(int port)
-{
-    struct termios settings;
-    speed_t speed = BaudRate();
-    if (0 != tcgetattr(port, &settings))
-        return;
-    cfmakeraw(&settings);					// parity is emulated by software
-    settings.c_cflag |= CLOCAL | CREAD | CSTOPB;
-    settings.c_cflag &= ~CRTSCTS;
-    cfsetspeed(&settings, B9600);
-    tcsetattr(port, TCSANOW, &settings);
-    ioctl(port, IOSSIOSPEED, &speed);		// any rate, unlike cfsetspeed()
-}
-
 // Opens the chosen port. Returns -1 without one, and with errno set if it cannot be opened.
 static int OpenPort(void)
 {
@@ -107,13 +92,7 @@ static int OpenPort(void)
         NSString *device = [[NSUserDefaults standardUserDefaults] stringForKey: @"SerialPort"];
         errno = 0;
         if ([device length] > 0)
-            port = open([device fileSystemRepresentation], O_RDWR | O_NOCTTY | O_NONBLOCK);
-    }
-    if (-1 != port)
-    {
-        ioctl(port, TIOCEXCL);
-        SetBaudRate(port);
-        tcflush(port, TCIOFLUSH);
+            port = OpenSerialDevice(device, BaudRate());	// parity is emulated by software
     }
     return port;
 }
@@ -248,7 +227,7 @@ VOID CommClose(VOID)
 VOID CommSetBaud(VOID)
 {
     if (-1 != gPort)
-        SetBaudRate(gPort);
+        SetSerialBaudRate(gPort, BaudRate());
 }
 
 BOOL UpdateUSRQ(VOID)						// USRQ handling

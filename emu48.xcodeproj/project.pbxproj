@@ -14,6 +14,9 @@
 		CE48AA062F00000100E48001 /* hptext.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA052F00000100E48001 /* hptext.m */; };
 		CE48AA042F00000100E48001 /* sound.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA032F00000100E48001 /* sound.m */; };
 		CE48AA102F00000100E48001 /* redeye.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA0F2F00000100E48001 /* redeye.m */; };
+		CE48AA232F00000100E48001 /* seriallink.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA222F00000100E48001 /* seriallink.m */; };
+		CE48AA262F00000100E48001 /* kermit.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA252F00000100E48001 /* kermit.m */; };
+		CE48AA2A2F00000100E48001 /* remotecalc.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA292F00000100E48001 /* remotecalc.m */; };
 		CE48AA122F00000100E48001 /* printer.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA112F00000100E48001 /* printer.m */; };
 		CE48AA0E2F00000100E48001 /* lowbat.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA0D2F00000100E48001 /* lowbat.m */; };
 		CE48AA0C2F00000100E48001 /* chipsetfile.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA0B2F00000100E48001 /* chipsetfile.m */; };
@@ -111,6 +114,13 @@
 		CE48AA052F00000100E48001 /* hptext.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = hptext.m; sourceTree = "<group>"; };
 		CE48AA032F00000100E48001 /* sound.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = sound.m; sourceTree = "<group>"; };
 		CE48AA0F2F00000100E48001 /* redeye.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = redeye.m; sourceTree = "<group>"; };
+		CE48AA212F00000100E48001 /* seriallink.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = seriallink.h; sourceTree = "<group>"; };
+		CE48AA222F00000100E48001 /* seriallink.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = seriallink.m; sourceTree = "<group>"; };
+		CE48AA242F00000100E48001 /* kermit.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = kermit.h; sourceTree = "<group>"; };
+		CE48AA252F00000100E48001 /* kermit.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = kermit.m; sourceTree = "<group>"; };
+		CE48AA272F00000100E48001 /* transferplace.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = transferplace.h; sourceTree = "<group>"; };
+		CE48AA282F00000100E48001 /* remotecalc.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = remotecalc.h; sourceTree = "<group>"; };
+		CE48AA292F00000100E48001 /* remotecalc.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = remotecalc.m; sourceTree = "<group>"; };
 		CE48AA112F00000100E48001 /* printer.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = printer.m; sourceTree = "<group>"; };
 		CE48AA0D2F00000100E48001 /* lowbat.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = lowbat.m; sourceTree = "<group>"; };
 		CE48AA0B2F00000100E48001 /* chipsetfile.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = chipsetfile.m; sourceTree = "<group>"; };
@@ -403,6 +413,13 @@
 				CE48AA032F00000100E48001 /* sound.m */,
 				CE48AA0B2F00000100E48001 /* chipsetfile.m */,
 				CE48AA0D2F00000100E48001 /* lowbat.m */,
+				CE48AA212F00000100E48001 /* seriallink.h */,
+				CE48AA222F00000100E48001 /* seriallink.m */,
+				CE48AA242F00000100E48001 /* kermit.h */,
+				CE48AA252F00000100E48001 /* kermit.m */,
+				CE48AA272F00000100E48001 /* transferplace.h */,
+				CE48AA282F00000100E48001 /* remotecalc.h */,
+				CE48AA292F00000100E48001 /* remotecalc.m */,
 				CE48AA112F00000100E48001 /* printer.m */,
 				CE48AA0F2F00000100E48001 /* redeye.m */,
 				CE48AA052F00000100E48001 /* hptext.m */,
@@ -586,6 +603,9 @@
 				CE48AA042F00000100E48001 /* sound.m in Sources */,
 				CE48AA0C2F00000100E48001 /* chipsetfile.m in Sources */,
 				CE48AA0E2F00000100E48001 /* lowbat.m in Sources */,
+				CE48AA232F00000100E48001 /* seriallink.m in Sources */,
+				CE48AA262F00000100E48001 /* kermit.m in Sources */,
+				CE48AA2A2F00000100E48001 /* remotecalc.m in Sources */,
 				CE48AA122F00000100E48001 /* printer.m in Sources */,
 				CE48AA102F00000100E48001 /* redeye.m in Sources */,
 				CE48AA062F00000100E48001 /* hptext.m in Sources */,

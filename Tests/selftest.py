@@ -46,6 +46,7 @@ TEST_BUILD = (
     "GCC_PREPROCESSOR_DEFINITIONS=$(inherited) EMU48_SELFTEST=1",
 )
 RUN_TIMEOUT = 90
+NOISE_INTERVAL = 2503                   # bytes from one damaged byte to the next
 PARALLEL_RUNS = 8
 STALL_SECONDS = 0.08
 SKINS = ROOT / "Calculators"
@@ -59,6 +60,13 @@ class Plug(Enum):
     REPLACED = auto()   # pulled and plugged in again: a new device with the same name
 
 
+class Cable(Enum):
+    """The quality of the serial cable between the app's calculator and the app's Mac side."""
+
+    GOOD = auto()
+    NOISY = auto()
+
+
 @dataclass
 class Launch:
     """One start of the test app; without a document it opens what a user would see.
@@ -67,7 +75,8 @@ class Launch:
     the home folder before; its AssertionError is a failed check. With an answer
     the app gets a serial port: it is called with received bytes until it returns
     some to send back, or what happens to the port. A partner runs at the same time
-    in a home folder of its own, with a serial cable between both.
+    in a home folder of its own, with a serial cable between both. With a cable, the app itself is at both
+    ends: its calculator, and the port in the setting TransferPort.
     """
 
     scenario: str
@@ -77,6 +86,7 @@ class Launch:
     prepare: Callable[[Path], None] | None = None
     answer: Callable[[bytes], bytes | Plug] | None = None
     partner: "Launch | None" = None
+    cable: "Cable | None" = None
 
 
 @dataclass
@@ -232,6 +242,8 @@ def cases() -> list[Case]:
             )),
             Launch("kermitsend", first, partner=Launch("kermitreceive", first)),
         ]),
+        Case("transfer with a calculator", [Launch("transfer", first, cable=Cable.GOOD)]),
+        Case("transfer over a noisy cable", [Launch("transfer", first, cable=Cable.NOISY)]),
         Case("no saving on exit", [Launch("unsaved", first, settings={**often, "AutoSaveOnExit": "NO"})]),
         Case("skins without a ROM", [
             Launch("badskin", "{home}/skins/shared.kml"), Launch("typing", "{home}/skins/own.kml"),
@@ -287,12 +299,18 @@ class SerialLine:
         while self.masters:
             os.close(self.masters.pop())
 
-    def connect(self) -> None:
+    def connect(self, cable: Cable = Cable.GOOD) -> None:
         """Pass on everything between two ports, like a cable."""
         first, second = self.masters
+        passed = 0
         while not self.ended.is_set():
             for port in select.select([first, second], [], [], 0.05)[0]:
-                os.write(second if port == first else first, os.read(port, 1024))
+                data = bytearray(os.read(port, 1024))
+                if cable is Cable.NOISY:
+                    for i in range(-passed % NOISE_INTERVAL, len(data), NOISE_INTERVAL):
+                        data[i] ^= 1
+                passed += len(data)
+                os.write(second if port == first else first, data)
 
     def answer(self, reply: Callable[[bytes], bytes | Plug]) -> None:
         """Do what reply returns for all bytes received since the last answer."""
@@ -320,15 +338,19 @@ class SerialLine:
 def run_with_serial_line(launch: Launch, home: Path) -> list[str]:
     """Run the app, and its partner, with something at the other end of the serial port."""
     apps = [launch, launch.partner] if launch.partner else [launch]
-    line = SerialLine(len(apps), home)
-    behind = threading.Thread(target=line.connect if launch.partner else lambda: line.answer(launch.answer), daemon=True)
+    line = SerialLine(2 if launch.cable else len(apps), home)
+    is_connected = launch.partner or launch.cable
+    behind = threading.Thread(
+        target=(lambda: line.connect(launch.cable or Cable.GOOD)) if is_connected else (lambda: line.answer(launch.answer)), daemon=True
+    )
     behind.start()
     try:
         with ThreadPoolExecutor(len(apps)) as pool, tempfile.TemporaryDirectory(prefix="emu48-selftest-") as other_home:
             jobs = []
             for app, name, folder in zip(apps, line.names, (home, Path(other_home))):
                 (folder / "Library/Application Support").mkdir(parents=True, exist_ok=True)
-                connected = replace(app, settings={**app.settings, "SerialPort": name}, answer=None, partner=None)
+                ports = {"SerialPort": name, "TransferPort": line.names[-1]} if launch.cable else {"SerialPort": name}
+                connected = replace(app, settings={**app.settings, **ports}, answer=None, partner=None, cable=None)
                 jobs.append(pool.submit(run_launch, connected, folder))
             return [result for job in jobs for result in job.result()]
     finally:
@@ -339,7 +361,7 @@ def run_with_serial_line(launch: Launch, home: Path) -> list[str]:
 
 def run_launch(launch: Launch, home: Path, reopens: bool = False, app: Path = APP) -> list[str]:
     """Run the app once and return its check lines."""
-    if launch.answer or launch.partner:
+    if launch.answer or launch.partner or launch.cable:
         return run_with_serial_line(launch, home)
     command = [str(app / "Contents/MacOS/Emu48")]
     if launch.document:

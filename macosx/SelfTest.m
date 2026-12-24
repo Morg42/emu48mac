@@ -40,6 +40,7 @@
 //    unplugged  use the serial port after the runner has unplugged it
 //    replugged  the same, after the runner has also plugged it in again
 //    kermitsend, kermitreceive  transfer a variable between two calculators
+//    transfer  copy files between the Mac and a calculator in SERVER mode
 //    card      create a memory card, attach it and store a number on it
 //    cardimport  use the cards of an m48 document and a packed image
 //    cardagain  expects the number on the card, then removes the card
@@ -74,6 +75,7 @@
 #import "PrinterWindowController.h"
 #import "SkinImporter.h"
 #import "printer.h"
+#import "remotecalc.h"
 #import "sound.h"
 #import "stack.h"
 #import <objc/runtime.h>
@@ -99,6 +101,7 @@ static const MatrixKey kKeyEnter = {4, 16};
 static const MatrixKey kKeyF     = {8, 1};      // menu key below "NO"
 static const MatrixKey kKeyOn    = {0, 0x8000};
 static const MatrixKey kKeyRightShift = {1, 32};
+static const MatrixKey kKeyEval  = {6, 8};
 
 static MatrixKey KeyForDigit(unichar digit)
 {
@@ -897,13 +900,12 @@ static void CheckType(DWORD prolog, DWORD expected, NSString *name)
 
 static void CheckObjects(void)
 {
-    static const MatrixKey eval = {6, 8};
     NSString *transfer = @"%%HP: T(3)A(D)F(.);\r\n\\<< 3 \\-> x\r\n  \\<< x SQ 1 + \\>>\r\n\\>>\r\n";
     CheckType(Paste(@"\u00AB 1 2 + \u00BB"), DOPROGRAM, @"paste a program");
-    Tap(eval);
+    Tap(kKeyEval);
     Check(WaitForStack(3, NAN), @"run the pasted program", StackDescription());
     CheckType(Paste(transfer), DOPROGRAM, @"paste a program in transfer notation");
-    Tap(eval);
+    Tap(kKeyEval);
     Check(WaitForStack(10, 3), @"run the program in transfer notation", StackDescription());
     CheckType(Paste(@"{ 1 \"a}\" { 2 } }"), DOLIST, @"paste a list");
     CheckType(Paste(@"{ S\n\\<< 1\n\\>> 31.2 }"), DOLIST, @"paste a list with programs in transfer notation");
@@ -922,9 +924,9 @@ static void CheckObjects(void)
 
     // EVAL has another meaning in user mode here.
     Paste(@"\u00AB \u00AB 99 \u00BB 33.1 ASN -62 SF \u00BB");
-    Tap(eval);
+    Tap(kKeyEval);
     CheckType(Paste(@"\u00AB 1 2 + \u00BB"), DOPROGRAM, @"paste a program in user mode");
-    Tap(eval);
+    Tap(kKeyEval);
     Check(WaitForStack(99, NAN), @"user mode stays on", StackDescription());
     RunInEventLoop(^{
         SwitchToState(SM_SLEEP);
@@ -1333,9 +1335,8 @@ static void RunBattery(void)
 
 static NSString *RunProgram(NSString *program)
 {
-    static const MatrixKey eval = {6, 8};
     Paste(program);
-    Tap(eval);
+    Tap(kKeyEval);
     WaitUntilIdle();
     return Copy();
 }
@@ -1405,6 +1406,71 @@ static void RunKermitReceive(void)
     DeclineMemoryRecovery();
     RunProgram(@"\u00AB RECV CLOSEIO K SIZE \u00BB");
     Check(WaitForStack(492, NAN), @"Kermit RECV", StackDescription());
+}
+
+static NSData *Latin1(NSString *text)
+{
+    return [text dataUsingEncoding: NSISOLatin1StringEncoding];
+}
+
+// The calculator is the server, and the Mac is at the other end of its serial cable.
+static void RunTransfer(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    Paste(@"\u00AB 11 22 1 'A' STO 2 FIX -51 SF SERVER 33 \u00BB");
+    Tap(kKeyEval);
+    [NSThread sleepForTimeInterval: 1];
+
+    NSError *error = nil;
+    SerialLink *link = [[[SerialLink alloc] initWithDevice:[[NSUserDefaults standardUserDefaults] stringForKey: @"TransferPort"] baudRate:9600 error:&error] autorelease];
+    RemoteCalculator *calc = [[[RemoteCalculator alloc] initWithLink: link] autorelease];
+    if (!Check([calc connectWithError: &error], @"connect", [error description]))
+        return;
+    Check([[calc path] isEqualToArray: @[@"HOME"]], @"path", [[calc path] description]);
+
+    Check([calc makeDirectory:@"D1" error:&error] && [calc changeToPath:@[@"HOME", @"D1"] error:&error], @"new directory", [error description]);
+    NSArray *items = [calc itemsWithError: &error];
+    Check(items && 0 == [items count], @"empty directory", [error description]);
+    Check([calc freeMemory] > 100000 && [calc freeMemory] < 131072, @"free memory", [NSString stringWithFormat: @"%f", [calc freeMemory]]);
+
+    NSMutableData *bytes = [NSMutableData dataWithCapacity: 3000];
+    int i;
+    for (i = 0; i < 3000; ++i)
+    {
+        const BYTE byte = i * i >> 3;
+        [bytes appendBytes:&byte length:1];
+    }
+    NSData *binary = HpFileFromData(bytes);
+    Check([calc writeContents:binary name:@"BLOB" progress:nil error:&error], @"send a binary object", [error description]);
+    Check([calc writeContents:binary name:@"BLOB" progress:nil error:&error], @"replace it", [error description]);
+    Check([calc writeContents:[@"Hello, \u03C0 \u2260 3\nSecond line" dataUsingEncoding: NSUTF8StringEncoding] name:@"NOTE" progress:nil error:&error], @"send text", [error description]);
+    Check([calc writeContents:Latin1(@"%%HP: T(3)A(D)F(.);\r\n\\<< 1 2 + \\>>") name:@"PROG" progress:nil error:&error], @"send a program as text", [error description]);
+
+    items = [calc itemsWithError: &error];
+    NSString *list = [[items valueForKey: @"name"] componentsJoinedByString: @" "];
+    Check([list isEqualToString: @"PROG NOTE BLOB"], @"list", [list stringByAppendingFormat: @" %@", error]);
+    if (3 == [items count])
+    {
+        Check([[[items valueForKey: @"kind"] componentsJoinedByString: @" "] isEqualToString: @"Program String String"], @"kinds", [[items valueForKey: @"kind"] description]);
+        Check([(TransferItem *)items[2] size] > 3000 && [(TransferItem *)items[2] size] < 3020, @"size", [[items valueForKey: @"size"] description]);
+        NSData *back = [calc contentsOfItem:items[2] progress:nil error:&error];
+        Check([back length] >= 8 && [[back subdataWithRange: NSMakeRange(8, [back length] < 8 ? 0 : [back length] - 8)] isEqualToData: [binary subdataWithRange: NSMakeRange(8, [binary length] - 8)]],
+              @"fetch the binary object", [NSString stringWithFormat: @"%lu bytes, %@", (unsigned long)[back length], error]);
+        error = nil;
+        Check(nil == [calc contentsOfItem:items[2] progress:^BOOL(NSUInteger done) { return done < 500; } error:&error] && KermitErrorCancelled == [error code], @"cancel", [error description]);
+        Check([calc removeItem:items[1] error:&error] && 2 == [[calc itemsWithError: &error] count], @"delete", [error description]);
+    }
+    error = nil;
+    Check(![calc changeToPath:@[@"HOME", @"NOPE"] error:&error] && RemoteCalculatorErrorNoDirectory == [error code], @"no such directory", [error description]);
+    error = nil;
+    Check(![calc writeContents:binary name:@"BIN" progress:nil error:&error] && KermitErrorRefused == [error code], @"name of a command", [error description]);
+    Check([[calc validNameForName: @"2nd-file v2.lib"] isEqualToString: @"F2ndfilev2"], @"valid name", [calc validNameForName: @"2nd-file v2.lib"]);
+    Check([calc changeToPath:@[@"HOME"] error:&error] && [calc closeAndFinishServer:YES error:&error], @"end of the server", [error description]);
+    Check(WaitForStack(33, 22), @"stack of the user", StackDescription());
+    NSString *flags = RunProgram(@"\u00AB -35 FS? -36 FS? OR 1 2 / + \u2192STR \u00BB");
+    Check([flags isEqualToString: @"0,50"], @"flags of the user", flags);
 }
 
 
@@ -1498,12 +1564,11 @@ static BOOL WaitForCard(DWORD size)
 
 static void RunCard(void)
 {
-    static const MatrixKey eval = {6, 8};
     if (!CheckOpened())
         return;
     DeclineMemoryRecovery();
     Paste(@"\u00AB 7 'B' STO \u00BB");
-    Tap(eval);
+    Tap(kKeyEval);
     WaitUntilIdle();
     __block BOOL created = NO;
     RunInEventLoop(^{
@@ -1521,7 +1586,7 @@ static void RunCard(void)
     Tap(kKeyOn);
     WaitUntilIdle();
     Paste(@"\u00AB PINIT 42 :2:A STO B :2:A RCL \u00BB");
-    Tap(eval);
+    Tap(kKeyEval);
     Check(WaitForStack(42, 7), @"store on the card, variables are kept", StackDescription());
     QuitApp();
 }
@@ -1568,13 +1633,12 @@ static void RunCardImport(void)
 
 static void RunCardAgain(void)
 {
-    static const MatrixKey eval = {6, 8};
     if (!CheckOpened())
         return;
     Check(WaitForCard(128), @"card after a restart", @"it is not attached");
     Check(WaitForStack(42, 7), @"stack after a restart with a card", StackDescription());
     Paste(@"\u00AB :2:A RCL 1 + \u00BB");
-    Tap(eval);
+    Tap(kKeyEval);
     Check(WaitForStack(43, 42), @"read from the card", StackDescription());
     RunInEventLoop(^{ [[[[CalcPrefController alloc] init] autorelease] setPort2Filename: nil]; });
     Check(WaitForCard(0), @"remove the card", @"it is still attached");
@@ -1859,6 +1923,8 @@ static void RunBlank(void)
             RunKermitSend();
         else if ([scenario isEqualToString: @"kermitreceive"])
             RunKermitReceive();
+        else if ([scenario isEqualToString: @"transfer"])
+            RunTransfer();
         else if ([scenario isEqualToString: @"card"])
             RunCard();
         else if ([scenario isEqualToString: @"cardimport"])
