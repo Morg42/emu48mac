@@ -41,6 +41,7 @@
 //    replugged  the same, after the runner has also plugged it in again
 //    kermitsend, kermitreceive  transfer a variable between two calculators
 //    transfer  copy files between the Mac and a calculator in SERVER mode
+//    transferwindow  the same with the window; its alerts get the first button
 //    card      create a memory card, attach it and store a number on it
 //    cardimport  use the cards of an m48 document and a packed image
 //    cardagain  expects the number on the card, then removes the card
@@ -74,6 +75,7 @@
 #import "CardImporter.h"
 #import "PrinterWindowController.h"
 #import "SkinImporter.h"
+#import "TransferWindowController.h"
 #import "printer.h"
 #import "remotecalc.h"
 #import "sound.h"
@@ -1024,7 +1026,7 @@ static void CheckMenus(void)
     // The check mark needs a skin that is in the list.
     NSString *mark = [[[Backend() selfTestKmlPath] stringByStandardizingPath] hasPrefix: [[NSBundle mainBundle] bundlePath]] ? @"*" : @"";
     NSString *start = [NSString stringWithFormat: @"Backup, Restore, Change Skin [Eric's Real 48GX for 800x600, Jemac's Gx%@], Import Skin…, Serial Port [None*", mark];
-    Check([calc hasPrefix: start] && [calc hasSuffix: @"], Printer, Reset"], @"Calc menu", calc);
+    Check([calc hasPrefix: start] && [calc hasSuffix: @"], Transfer\u2026, Printer, Reset"], @"Calc menu", calc);
 }
 
 static void RunClose(void)
@@ -1419,9 +1421,9 @@ static void RunTransfer(void)
     if (!CheckOpened())
         return;
     DeclineMemoryRecovery();
-    Paste(@"\u00AB 11 22 1 'A' STO 2 FIX -51 SF SERVER 33 \u00BB");
+    Paste(@"\u00AB 'MANY' CRDIR MANY 1 120 FOR i i \"V\" i 1000 + \u2192STR + OBJ\u2192 STO NEXT HOME 11 22 1 'A' STO 2 FIX -51 SF SERVER 33 \u00BB");
     Tap(kKeyEval);
-    [NSThread sleepForTimeInterval: 1];
+    [NSThread sleepForTimeInterval: 4];
 
     NSError *error = nil;
     SerialLink *link = [[[SerialLink alloc] initWithDevice:[[NSUserDefaults standardUserDefaults] stringForKey: @"TransferPort"] baudRate:9600 error:&error] autorelease];
@@ -1462,6 +1464,20 @@ static void RunTransfer(void)
         Check(nil == [calc contentsOfItem:items[2] progress:^BOOL(NSUInteger done) { return done < 500; } error:&error] && KermitErrorCancelled == [error code], @"cancel", [error description]);
         Check([calc removeItem:items[1] error:&error] && 2 == [[calc itemsWithError: &error] count], @"delete", [error description]);
     }
+    // Many variables, and a path that is longer than a line of the calculator's answers.
+    NSMutableArray *deep = [NSMutableArray arrayWithObject: @"HOME"];
+    for (i = 0; i < 4; ++i)
+    {
+        NSString *name = [NSString stringWithFormat: @"ADIRECTORYWITHALONGNAME%d", i];
+        [calc changeToPath:deep error:NULL];
+        [calc makeDirectory:name error:NULL];
+        [deep addObject: name];
+    }
+    error = nil;
+    Check([calc changeToPath:deep error:&error] && [[calc path] isEqualToArray: deep], @"long path", [NSString stringWithFormat: @"%@ %@", [calc path], error]);
+    error = nil;
+    items = [calc changeToPath:@[@"HOME", @"MANY"] error:&error] ? [calc itemsWithError: &error] : nil;
+    Check(120 == [items count] && [[items[0] name] isEqualToString: @"V1120"], @"many variables", [NSString stringWithFormat: @"%lu %@", (unsigned long)[items count], error]);
     error = nil;
     Check(![calc changeToPath:@[@"HOME", @"NOPE"] error:&error] && RemoteCalculatorErrorNoDirectory == [error code], @"no such directory", [error description]);
     error = nil;
@@ -1471,6 +1487,93 @@ static void RunTransfer(void)
     Check(WaitForStack(33, 22), @"stack of the user", StackDescription());
     NSString *flags = RunProgram(@"\u00AB -35 FS? -36 FS? OR 1 2 / + \u2192STR \u00BB");
     Check([flags isEqualToString: @"0,50"], @"flags of the user", flags);
+}
+
+
+static NSString *Names(TransferPane *pane)
+{
+    return [[[pane items] valueForKey: @"name"] componentsJoinedByString: @" "];
+}
+
+// Runs an action of the window and waits until it has done everything, or for limit seconds.
+static BOOL RunInWindow(TransferWindowController *controller, NSTimeInterval limit, dispatch_block_t action)
+{
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow: limit];
+    __block BOOL busy = YES;
+    RunInEventLoop(action);
+    while (busy && [deadline timeIntervalSinceNow] > 0)
+    {
+        [NSThread sleepForTimeInterval: 0.05];
+        RunInEventLoop(^{ busy = [controller isBusy]; });
+    }
+    return !busy;
+}
+
+// Like a click on a row.
+static void Select(TransferWindowController *controller, TransferPane *pane, NSString *name)
+{
+    [[controller window] makeFirstResponder: [pane table]];
+    Check([pane selectItemNamed: name] && [[[pane selectedItems] valueForKey: @"name"] isEqualToArray: @[name]],
+          [@"select " stringByAppendingString: name], [[pane selectedItems] description]);
+}
+
+static void RunTransferWindow(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    Paste(@"\u00AB { 1 2 } 'LST' STO \"One\" 10 CHR + \"Two\" + 'NOTE' STO 'DIR1' CRDIR SERVER 33 \u00BB");
+    Tap(kKeyEval);
+    [NSThread sleepForTimeInterval: 1];
+
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSFileManager *files = [NSFileManager defaultManager];
+    NSString *folder = [NSHomeDirectory() stringByAppendingPathComponent: @"Files"];
+    [files createDirectoryAtPath:[folder stringByAppendingPathComponent: @"Inner"] withIntermediateDirectories:YES attributes:nil error:NULL];
+    [@"Remember \u03C0" writeToFile:[folder stringByAppendingPathComponent: @"my notes.txt"] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+    [[NSMutableData dataWithLength: 6000] writeToFile:[folder stringByAppendingPathComponent: @"ZEROS.bin"] atomically:YES];
+
+    // The calculator has its end of the cable open already; the window gets the other one.
+    __block TransferWindowController *window = nil;
+    RunInWindow(nil, 0, ^{
+        [defaults setVolatileDomain:@{@"SerialPort": [defaults stringForKey: @"TransferPort"], @"TransferFolder": folder} forName:NSArgumentDomain];
+        window = [[TransferWindowController alloc] init];
+        [window showWindow: nil];
+    });
+    TransferPane *mac = [window folderPane], *calc = [window calculatorPane];
+    Check(RunInWindow(window, 5, ^{}) && [Names(mac) isEqualToString: @"Inner my notes.txt ZEROS.bin"], @"folder of the Mac", Names(mac));
+    CheckInvisible();
+    Check(RunInWindow(window, 20, ^{ [window toggleConnection: nil]; }) && [Names(calc) hasSuffix: @"DIR1 NOTE LST"], @"connect", [Names(calc) stringByAppendingFormat: @" %@", gExpectedAlert]);
+
+    // The proposed name is accepted.
+    Check(RunInWindow(window, 30, ^{ Select(window, mac, @"my notes.txt"); [window copySelection: nil]; }) && [Names(calc) hasPrefix: @"mynotes "], @"copy to the calculator", [Names(calc) stringByAppendingFormat: @" %@", gExpectedAlert]);
+    RunInWindow(window, 30, ^{ Select(window, calc, @"NOTE"); [window copySelection: nil]; });
+    NSString *text = [NSString stringWithContentsOfFile:[folder stringByAppendingPathComponent: @"NOTE.txt"] encoding:NSUTF8StringEncoding error:NULL];
+    Check([text isEqualToString: @"One\nTwo"], @"copy a string to the Mac", [NSString stringWithFormat: @"%@ %@", text, gExpectedAlert]);
+    RunInWindow(window, 30, ^{ Select(window, calc, @"LST"); [window copySelection: nil]; });
+    Check([[NSData dataWithContentsOfFile: [folder stringByAppendingPathComponent: @"LST.hp"]] length] > 8, @"copy a list to the Mac", [Names(mac) stringByAppendingFormat: @" %@", gExpectedAlert]);
+
+    // Stopped in the middle, the calculator must still be a server.
+    RunInWindow(window, 0, ^{ Select(window, mac, @"ZEROS.bin"); [window copySelection: nil]; });
+    [NSThread sleepForTimeInterval: 1.5];
+    __block BOOL wasBusy = NO;
+    RunInWindow(window, 30, ^{ wasBusy = [window isBusy]; [window cancel: nil]; });
+    Check(wasBusy && ![Names(calc) containsString: @"ZEROS"], @"cancel a copy to the calculator", Names(calc));
+    Check(RunInWindow(window, 20, ^{ [window pane:calc openPath:@[@"HOME", @"DIR1"]]; }) && 0 == [[calc items] count] && [calc items], @"open a directory", [Names(calc) stringByAppendingFormat: @" %@", gExpectedAlert]);
+    RunInWindow(window, 20, ^{ [window pane:calc openPath:@[@"HOME"]]; });
+    Check(RunInWindow(window, 20, ^{ Select(window, calc, @"LST"); [window deleteSelection: nil]; }) && [Names(calc) isEqualToString: @"mynotes IOPAR DIR1 NOTE"], @"delete", [Names(calc) stringByAppendingFormat: @" %@", gExpectedAlert]);
+
+    NSString *picture = [[[NSProcessInfo processInfo] environment] objectForKey: @"PICTURE"];
+    if (picture)
+        RunInEventLoop(^{
+            [[window window] setAppearance: [NSAppearance appearanceNamed: NSAppearanceNameAqua]];
+            NSView *view = [[window window] contentView];
+            NSBitmapImageRep *image = [view bitmapImageRepForCachingDisplayInRect: [view bounds]];
+            [view cacheDisplayInRect:[view bounds] toBitmapImageRep:image];
+            [[image representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:picture atomically:YES];
+        });
+    Check(RunInWindow(window, 20, ^{ [window toggleConnection: nil]; }) && nil == [calc place], @"disconnect", Names(calc));
+    Check(WaitForStack(33, NAN), @"end of the server", StackDescription());
 }
 
 
@@ -1788,7 +1891,7 @@ static void RunBlank(void)
 // Unexpected alerts become failed checks: nobody is there to answer them.
 + (void)interceptAlerts
 {
-    BOOL expected = [@[@"norom", @"firststart", @"badrom", @"badskin", @"foreigncard"] containsObject: [self scenario]];
+    BOOL expected = [@[@"norom", @"firststart", @"badrom", @"badskin", @"foreigncard", @"transferwindow"] containsObject: [self scenario]];
     Method show = class_getInstanceMethod([NSAlert class], @selector(runModal));
     method_setImplementation(show, imp_implementationWithBlock(^NSModalResponse(NSAlert *alert) {
         NSString *text = [NSString stringWithFormat: @"%@ %@", [alert messageText], [alert informativeText]];
@@ -1925,6 +2028,8 @@ static void RunBlank(void)
             RunKermitReceive();
         else if ([scenario isEqualToString: @"transfer"])
             RunTransfer();
+        else if ([scenario isEqualToString: @"transferwindow"])
+            RunTransferWindow();
         else if ([scenario isEqualToString: @"card"])
             RunCard();
         else if ([scenario isEqualToString: @"cardimport"])

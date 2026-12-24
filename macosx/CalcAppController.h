@@ -23,6 +23,7 @@ enum {
 @class CalcPrefPanelController;
 @class KmlLogController;
 @class PrinterWindowController;
+@class TransferWindowController;
 
 
 @interface CalcAppController : NSObject <NSApplicationDelegate, NSMenuDelegate>
@@ -35,6 +36,7 @@ enum {
     CalcDebugPanelController *debugger;
     KmlLogController *kmlLogController;
     PrinterWindowController *printerController;
+    TransferWindowController *transferController;
 //    NSArray *filesToOpen;
 }
 - (IBAction)openROM:(id)sender;
@@ -42,6 +44,7 @@ enum {
 - (IBAction)switchCalculator:(id)sender;
 - (IBAction)importSkin:(id)sender;
 - (IBAction)showPrinter:(id)sender;
+- (IBAction)showTransfer:(id)sender;
 - (void)importSkinsFrom:(NSString *)path;
 - (IBAction)showDebugger:(id)sender;
 - (IBAction)editBreakpoints:(id)sender;

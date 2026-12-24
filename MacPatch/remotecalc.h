@@ -11,12 +11,17 @@
 extern NSString * const RemoteCalculatorErrorDomain;
 typedef enum {
     RemoteCalculatorErrorDamaged = 1,   // the copy differs from the original
+    RemoteCalculatorErrorUnreadable,    // an answer that this side does not understand
+    RemoteCalculatorErrorNoMemory,      // the calculator has not enough for the file
     RemoteCalculatorErrorNoDirectory    // the calculator is in the last directory that exists
 } RemoteCalculatorErrorCode;
 
 // Contents of a file as the calculator expects them: objects of the HP 48 and ASCII
 // transfers stay as they are, other text becomes a string.
 NSData *HpFileFromData(NSData *data);
+
+// The text of a binary file that holds a string without control characters, or nil.
+NSString *TextFromHpFile(NSData *file);
 
 // Checksum of the object in a binary file, as BYTES returns it, for an object of the
 // given number of nibbles.

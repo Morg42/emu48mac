@@ -17,10 +17,13 @@
 		CE48AA232F00000100E48001 /* seriallink.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA222F00000100E48001 /* seriallink.m */; };
 		CE48AA262F00000100E48001 /* kermit.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA252F00000100E48001 /* kermit.m */; };
 		CE48AA2A2F00000100E48001 /* remotecalc.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA292F00000100E48001 /* remotecalc.m */; };
+		CE48AA332F00000100E48001 /* folderplace.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA322F00000100E48001 /* folderplace.m */; };
 		CE48AA122F00000100E48001 /* printer.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA112F00000100E48001 /* printer.m */; };
 		CE48AA0E2F00000100E48001 /* lowbat.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA0D2F00000100E48001 /* lowbat.m */; };
 		CE48AA0C2F00000100E48001 /* chipsetfile.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA0B2F00000100E48001 /* chipsetfile.m */; };
 		CE48AA0A2F00000100E48001 /* CardImporter.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA092F00000100E48001 /* CardImporter.m */; };
+		CE48AA362F00000100E48001 /* TransferPane.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA352F00000100E48001 /* TransferPane.m */; };
+		CE48AA392F00000100E48001 /* TransferWindowController.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA382F00000100E48001 /* TransferWindowController.m */; };
 		CE48AA142F00000100E48001 /* PrinterWindowController.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA132F00000100E48001 /* PrinterWindowController.m */; };
 		CE48AA082F00000100E48001 /* SkinImporter.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA072F00000100E48001 /* SkinImporter.m */; };
 		CE48AA022F00000100E48001 /* SelfTest.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA012F00000100E48001 /* SelfTest.m */; };
@@ -121,10 +124,16 @@
 		CE48AA272F00000100E48001 /* transferplace.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = transferplace.h; sourceTree = "<group>"; };
 		CE48AA282F00000100E48001 /* remotecalc.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = remotecalc.h; sourceTree = "<group>"; };
 		CE48AA292F00000100E48001 /* remotecalc.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = remotecalc.m; sourceTree = "<group>"; };
+		CE48AA312F00000100E48001 /* folderplace.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = folderplace.h; sourceTree = "<group>"; };
+		CE48AA322F00000100E48001 /* folderplace.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = folderplace.m; sourceTree = "<group>"; };
 		CE48AA112F00000100E48001 /* printer.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = printer.m; sourceTree = "<group>"; };
 		CE48AA0D2F00000100E48001 /* lowbat.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = lowbat.m; sourceTree = "<group>"; };
 		CE48AA0B2F00000100E48001 /* chipsetfile.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = chipsetfile.m; sourceTree = "<group>"; };
 		CE48AA092F00000100E48001 /* CardImporter.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CardImporter.m; sourceTree = "<group>"; };
+		CE48AA342F00000100E48001 /* TransferPane.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = TransferPane.h; sourceTree = "<group>"; };
+		CE48AA352F00000100E48001 /* TransferPane.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = TransferPane.m; sourceTree = "<group>"; };
+		CE48AA372F00000100E48001 /* TransferWindowController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = TransferWindowController.h; sourceTree = "<group>"; };
+		CE48AA382F00000100E48001 /* TransferWindowController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = TransferWindowController.m; sourceTree = "<group>"; };
 		CE48AA132F00000100E48001 /* PrinterWindowController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PrinterWindowController.m; sourceTree = "<group>"; };
 		CE48AA072F00000100E48001 /* SkinImporter.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SkinImporter.m; sourceTree = "<group>"; };
 		CE48AA012F00000100E48001 /* SelfTest.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SelfTest.m; sourceTree = "<group>"; };
@@ -303,6 +312,10 @@
 				E53A6C7E05EDDA2100A800F4 /* rawlcd.m */,
 				CE48AA012F00000100E48001 /* SelfTest.m */,
 				CE48AA072F00000100E48001 /* SkinImporter.m */,
+				CE48AA342F00000100E48001 /* TransferPane.h */,
+				CE48AA352F00000100E48001 /* TransferPane.m */,
+				CE48AA372F00000100E48001 /* TransferWindowController.h */,
+				CE48AA382F00000100E48001 /* TransferWindowController.m */,
 				CE48AA132F00000100E48001 /* PrinterWindowController.m */,
 				CE48AA092F00000100E48001 /* CardImporter.m */,
 				CEC3838D0F26BE4A002F39C1 /* KmlLogController.h */,
@@ -420,6 +433,8 @@
 				CE48AA272F00000100E48001 /* transferplace.h */,
 				CE48AA282F00000100E48001 /* remotecalc.h */,
 				CE48AA292F00000100E48001 /* remotecalc.m */,
+				CE48AA312F00000100E48001 /* folderplace.h */,
+				CE48AA322F00000100E48001 /* folderplace.m */,
 				CE48AA112F00000100E48001 /* printer.m */,
 				CE48AA0F2F00000100E48001 /* redeye.m */,
 				CE48AA052F00000100E48001 /* hptext.m */,
@@ -598,6 +613,8 @@
 				CEC2CA6010669F2500FECD2D /* MixedButtonCell.m in Sources */,
 				CE48AA022F00000100E48001 /* SelfTest.m in Sources */,
 				CE48AA082F00000100E48001 /* SkinImporter.m in Sources */,
+				CE48AA362F00000100E48001 /* TransferPane.m in Sources */,
+				CE48AA392F00000100E48001 /* TransferWindowController.m in Sources */,
 				CE48AA142F00000100E48001 /* PrinterWindowController.m in Sources */,
 				CE48AA0A2F00000100E48001 /* CardImporter.m in Sources */,
 				CE48AA042F00000100E48001 /* sound.m in Sources */,
@@ -606,6 +623,7 @@
 				CE48AA232F00000100E48001 /* seriallink.m in Sources */,
 				CE48AA262F00000100E48001 /* kermit.m in Sources */,
 				CE48AA2A2F00000100E48001 /* remotecalc.m in Sources */,
+				CE48AA332F00000100E48001 /* folderplace.m in Sources */,
 				CE48AA122F00000100E48001 /* printer.m in Sources */,
 				CE48AA102F00000100E48001 /* redeye.m in Sources */,
 				CE48AA062F00000100E48001 /* hptext.m in Sources */,

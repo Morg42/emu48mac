@@ -16,6 +16,7 @@
 #import "CalcDebugPanelController.h"
 #import "SkinImporter.h"
 #import "PrinterWindowController.h"
+#import "TransferWindowController.h"
 #import "printer.h"
 
 VOID UpdateWindowStatus(VOID){}
@@ -107,6 +108,13 @@ VOID UpdateWindowStatus(VOID){}
     [printerController showWindow: sender];
 }
 
+- (IBAction)showTransfer:(id)sender
+{
+    if (nil == transferController)
+        transferController = [[TransferWindowController alloc] init];
+    [transferController showWindow: sender];
+}
+
 // The window appears by itself when the calculator prints.
 - (void)printerDidChange:(NSNotification *)notification
 {
@@ -173,6 +181,8 @@ VOID UpdateWindowStatus(VOID){}
     NSMenuItem *item = [calcMenu insertItemWithTitle:[ports title] action:NULL keyEquivalent:@"" atIndex:[calcMenu indexOfItemWithSubmenu: kmlMenu] + 1];
     [ports setDelegate: self];
     [item setSubmenu: ports];
+    item = [calcMenu insertItemWithTitle:NSLocalizedString(@"Transfer\u2026",@"") action:@selector(showTransfer:) keyEquivalent:@"" atIndex:[calcMenu indexOfItem: item] + 1];
+    [item setTarget: self];
     [[calcMenu insertItemWithTitle:NSLocalizedString(@"Printer",@"") action:@selector(showPrinter:) keyEquivalent:@"" atIndex:[calcMenu indexOfItem: item] + 1] setTarget: self];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(printerDidChange:) name:CalcPrinterDidChange object:nil];
 }
@@ -249,6 +259,7 @@ VOID UpdateWindowStatus(VOID){}
 //    [filesToOpen release];
     [kmlLogController release];
     [printerController release];
+    [transferController release];
     [prefController release];
     [documentController release];
     [super dealloc];
