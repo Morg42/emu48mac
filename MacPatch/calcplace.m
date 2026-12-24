@@ -1,22 +1,18 @@
 //
-//  remotecalc.m
+//  calcplace.m
 //  emu48
 //
 
-#import "remotecalc.h"
+#import "calcplace.h"
 #import "hptext.h"
 
-#define BINARY_HEADER       "HPHP48-"
-#define BINARY_HEADER_SIZE  8           // with the letter of the ROM version
-#define TEXT_HEADER         "%%HP:"
 #define DOSTRING            0x02A2C
 #define NIBBLES_BEFORE_TEXT 10          // prolog and length
 #define TYPE_DIRECTORY      15
 #define MAX_NAME_LENGTH     32          // commands with the name must fit into a packet
-#define LONG_CLEANUP        100         // levels, with which a command may get too long
 #define MEMORY_RESERVE      500         // bytes the calculator needs besides the file
 
-NSString * const RemoteCalculatorErrorDomain = @"RemoteCalculatorErrorDomain";
+NSString * const CalculatorErrorDomain = @"CalculatorErrorDomain";
 
 @implementation TransferItem
 - (void)dealloc
@@ -27,7 +23,7 @@ NSString * const RemoteCalculatorErrorDomain = @"RemoteCalculatorErrorDomain";
 }
 @end
 
-static BOOL HasPrefix(NSData *data, const char *prefix)
+BOOL HasPrefix(NSData *data, const char *prefix)
 {
     const size_t length = strlen(prefix);
     return [data length] >= length && 0 == memcmp([data bytes], prefix, length);
@@ -114,23 +110,22 @@ static NSString *KindOfType(int type)
 }
 
 
-@implementation RemoteCalculator
+@implementation CalculatorPlace
 
-- (id)initWithLink:(SerialLink *)link
+- (id)initWithConnection:(id<CalculatorConnection>)newConnection
 {
     self = [super init];
     if (self)
     {
-        client = [[KermitClient alloc] initWithLink: link];
+        connection = [newConnection retain];
         path = [@[@"HOME"] retain];
-        ownDepth = -1;
     }
     return self;
 }
 
 - (void)dealloc
 {
-    [client release];
+    [connection release];
     [path release];
     [super dealloc];
 }
@@ -138,58 +133,11 @@ static NSString *KindOfType(int type)
 - (NSArray *)path { return path; }
 - (double)freeMemory { return freeMemory; }
 
-// Lines such as "2:   { HOME }", with the highest level first. Text of several lines
-// follows a line such as "C$ 126 ", which gives its length.
-- (NSArray<NSString *> *)levelsOfAnswer:(NSString *)answer
-{
-    NSRegularExpression *expression = [NSRegularExpression regularExpressionWithPattern:@"^(\\d+): *" options:NSRegularExpressionAnchorsMatchLines error:NULL];
-    NSArray *matches = [expression matchesInString:answer options:0 range:NSMakeRange(0, [answer length])];
-    NSMutableArray *levels = [NSMutableArray array];
-    NSUInteger i;
-    for (i = 0; i < [matches count]; ++i)
-    {
-        const NSUInteger start = NSMaxRange([matches[i] range]);
-        const NSUInteger end = i + 1 < [matches count] ? [matches[i + 1] range].location : [answer length];
-        NSString *level = [answer substringWithRange: NSMakeRange(start, end - start)];
-        [levels insertObject:[level stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] atIndex:0];
-    }
-    return levels;
-}
-
-- (BOOL)failWith:(RemoteCalculatorErrorCode)code error:(NSError **)error
+- (BOOL)failWith:(CalculatorErrorCode)code error:(NSError **)error
 {
     if (error)
-        *error = [NSError errorWithDomain:RemoteCalculatorErrorDomain code:code userInfo:nil];
+        *error = [NSError errorWithDomain:CalculatorErrorDomain code:code userInfo:nil];
     return NO;
-}
-
-// Runs a command after removing the results of the one before. Returns the stack, level 1
-// first, or nil if the command failed. The calculator cuts each level after 78 characters,
-// so a command has to put the parts of a long result on levels of their own.
-- (NSArray<NSString *> *)run:(NSString *)command error:(NSError **)error
-{
-    NSInteger left = -1 == ownDepth ? 0 : depth - ownDepth;
-    if (left >= LONG_CLEANUP && [command length] > 0)
-    {
-        if (nil == [self run:@"" error:error])
-            return nil;
-        left = 0;
-    }
-    NSString *clean = left > 0 ? [NSString stringWithFormat: @"%ld DROPN ", (long)left] : @"";
-    NSData *answer = [client runCommand:HpTextFromString([clean stringByAppendingString: command]) error:error];
-    if (nil == answer)
-        return nil;
-    NSString *text = StringFromHpText([answer bytes], [answer length]);
-    NSArray *levels = [self levelsOfAnswer: text];
-    depth = [levels count];
-    if ([text hasPrefix: @"Error: "])
-    {
-        NSString *message = [[text substringFromIndex: 7] componentsSeparatedByString: @"\r\n"][0];
-        if (error)
-            *error = [NSError errorWithDomain:KermitErrorDomain code:KermitErrorRefused userInfo:@{NSLocalizedDescriptionKey: message}];
-        return nil;
-    }
-    return levels;
 }
 
 // The path as left by PATH OBJ→: the number of names, and above it the last one first.
@@ -202,6 +150,7 @@ static NSString *KindOfType(int type)
     NSMutableArray *names = [NSMutableArray array];
     for (NSString *name in [[levels subarrayWithRange: NSMakeRange(1, count)] reverseObjectEnumerator])
         [names addObject: [name stringByTrimmingCharactersInSet: quote]];
+    names[0] = @"HOME";                     // a command and no name, unlike the others
     [path autorelease];
     path = [names copy];
     return YES;
@@ -209,44 +158,39 @@ static NSString *KindOfType(int type)
 
 - (BOOL)connectWithError:(NSError **)error
 {
-    ownDepth = -1;
-    NSArray *levels = [self run:@"PATH OBJ\u2192" error:error];
-    if (nil == levels)
-        return NO;
-    if (![self setPathFromLevels: levels])
-        return [self failWith:RemoteCalculatorErrorUnreadable error:error];
-    ownDepth = depth - [path count] - 1;
-    return YES;
+    NSArray *levels = [connection resultsOfCommand:@"PATH OBJ\u2192" error:error];
+    return nil != levels && ([self setPathFromLevels: levels] || [self failWith:CalculatorErrorUnreadable error:error]);
 }
 
-- (BOOL)closeAndFinishServer:(BOOL)finish error:(NSError **)error
-{
-    if (-1 != ownDepth && depth > ownDepth && nil == [self run:@"" error:error])
-        return NO;
-    return !finish || [client finishWithError: error];
-}
+- (void)disconnect { [connection close]; }
 
 
 #pragma mark Directories
 
 - (NSArray<TransferItem *> *)itemsWithError:(NSError **)error
 {
-    NSArray *levels = [self run:@"RCLF STD MEM \u2192STR VARS SIZE ROT STOF" error:error];
-    if ([levels count] < 2)
+    NSArray *levels = [connection resultsOfCommand:@"RCLF STD MEM \u2192STR VARS SIZE ROT STOF PATH OBJ\u2192" error:error];
+    if (nil == levels)
         return nil;
-    freeMemory = NumberFromText(levels[1]);
-    if (0 == [levels[0] integerValue])      // DOLIST refuses an empty list
+    const NSUInteger names = [self setPathFromLevels: levels] ? 1 + [path count] : 0;
+    if (0 == names || [levels count] < names + 2)
+    {
+        [self failWith:CalculatorErrorUnreadable error:error];
+        return nil;
+    }
+    freeMemory = NumberFromText(levels[names + 1]);
+    const NSInteger count = [levels[names] integerValue];
+    if (0 == count)                         // DOLIST refuses an empty list
         return @[];
 
     // One level for each variable, and their number. STD shows all digits and no
     // separators; STOF restores the user's flags.
-    const NSInteger count = [levels[0] integerValue];
-    levels = [self run:@"RCLF STD VARS 1 \u00AB DUP VTYPE OVER BYTES 4 \u2192LIST \u2192STR \u00BB DOLIST SWAP STOF OBJ\u2192" error:error];
+    levels = [connection resultsOfCommand:@"RCLF STD VARS 1 \u00AB DUP VTYPE OVER BYTES 4 \u2192LIST \u2192STR \u00BB DOLIST SWAP STOF OBJ\u2192" error:error];
     if (nil == levels)
         return nil;
     if (count >= (NSInteger)[levels count])
     {
-        [self failWith:RemoteCalculatorErrorUnreadable error:error];
+        [self failWith:CalculatorErrorUnreadable error:error];
         return nil;
     }
     NSRegularExpression *expression = [NSRegularExpression regularExpressionWithPattern:@"^\"\\{ (\\S+) (\\d+)[.,]? # ?\\w+ ([0-9.,]+) \\}\"$" options:0 error:NULL];
@@ -266,7 +210,7 @@ static NSString *KindOfType(int type)
     }
     if (count != (NSInteger)[items count])
     {
-        [self failWith:RemoteCalculatorErrorUnreadable error:error];
+        [self failWith:CalculatorErrorUnreadable error:error];
         return nil;
     }
     return items;
@@ -280,73 +224,58 @@ static NSString *KindOfType(int type)
     while (common < [path count] && common < [newPath count] && [path[common] isEqualToString: newPath[common]])
         ++common;
     NSArray *down = [newPath subarrayWithRange: NSMakeRange(common, [newPath count] - common)];
-    if ([path count] > common && nil == [self run:[NSString stringWithFormat: @"1 %lu START UPDIR NEXT", (unsigned long)([path count] - common)] error:error])
+    if ([path count] > common && nil == [connection resultsOfCommand:[NSString stringWithFormat: @"1 %lu START UPDIR NEXT", (unsigned long)([path count] - common)] error:error])
         return NO;
     for (NSString *name in down)
-        if (nil == [self run:name error:error])
+        if (nil == [connection resultsOfCommand:name error:error])
             return NO;
-    NSArray *levels = [self run:@"PATH OBJ\u2192" error:error];
+    NSArray *levels = [connection resultsOfCommand:@"PATH OBJ\u2192" error:error];
     if (nil == levels)
         return NO;
     if (![self setPathFromLevels: levels])
-        return [self failWith:RemoteCalculatorErrorUnreadable error:error];
+        return [self failWith:CalculatorErrorUnreadable error:error];
     // An unknown name is no error for the calculator.
-    return [path isEqualToArray: newPath] || [self failWith:RemoteCalculatorErrorNoDirectory error:error];
+    return [path isEqualToArray: newPath] || [self failWith:CalculatorErrorNoDirectory error:error];
 }
 
 - (BOOL)makeDirectory:(NSString *)name error:(NSError **)error
 {
-    return nil != [self run:[NSString stringWithFormat: @"'%@' CRDIR", name] error:error];
+    return nil != [connection resultsOfCommand:[NSString stringWithFormat: @"'%@' CRDIR", name] error:error];
 }
 
 - (BOOL)removeItem:(TransferItem *)item error:(NSError **)error
 {
-    return nil != [self run:[NSString stringWithFormat: @"'%@' %@", item.name, item.isDirectory ? @"PGDIR" : @"PURGE"] error:error];
+    return nil != [connection resultsOfCommand:[NSString stringWithFormat: @"'%@' %@", item.name, item.isDirectory ? @"PGDIR" : @"PURGE"] error:error];
 }
 
 
 #pragma mark Files
 
-// Chooses the format of a transfer, and that a sent file replaces a variable of the same
-// name. Returns a command that restores the user's flags, or nil after an error.
-- (NSString *)prepareTransferAsBinary:(BOOL)binary error:(NSError **)error
-{
-    NSArray *levels = [self run:[NSString stringWithFormat: @"-35 FS? -36 FS? -35 %@ -36 SF", binary ? @"SF" : @"CF"] error:error];
-    if ([levels count] < 2)
-        return nil;
-    return [NSString stringWithFormat: @"-35 %@ -36 %@", [levels[1] intValue] ? @"SF" : @"CF", [levels[0] intValue] ? @"SF" : @"CF"];
-}
-
 - (BOOL)checkFile:(NSData *)file name:(NSString *)name error:(NSError **)error
 {
-    NSArray *levels = [self run:[NSString stringWithFormat: @"RCLF STD '%@' BYTES DROP B\u2192R \u2192STR SWAP STOF", name] error:error];
+    NSArray *levels = [connection resultsOfCommand:[NSString stringWithFormat: @"RCLF STD '%@' BYTES DROP B\u2192R \u2192STR SWAP STOF", name] error:error];
     if (nil == levels)
         return NO;
-    return FileHasChecksum(file, (uint16_t)NumberFromText(levels[0])) || [self failWith:RemoteCalculatorErrorDamaged error:error];
+    return FileHasChecksum(file, (uint16_t)NumberFromText(levels[0])) || [self failWith:CalculatorErrorDamaged error:error];
 }
 
 - (NSData *)contentsOfItem:(TransferItem *)item progress:(TransferProgress)progress error:(NSError **)error
 {
-    NSString *restore = [self prepareTransferAsBinary:YES error:error];
-    if (nil == restore)
+    NSData *file = [connection fetchFile:item.name progress:progress error:error];
+    if (nil == file)
         return nil;
-    NSData *file = [client fetchFile:HpTextFromString(item.name) progress:progress error:error];
-    [self run:restore error:NULL];
-    return file && HasPrefix(file, BINARY_HEADER) && [self checkFile:file name:item.name error:error] ? file : nil;
+    if (!HasPrefix(file, BINARY_HEADER))
+        [self failWith:CalculatorErrorUnreadable error:error];
+    return HasPrefix(file, BINARY_HEADER) && [self checkFile:file name:item.name error:error] ? file : nil;
 }
 
 - (BOOL)writeContents:(NSData *)contents name:(NSString *)name progress:(TransferProgress)progress error:(NSError **)error
 {
     NSData *file = HpFileFromData(contents);
-    const BOOL binary = HasPrefix(file, BINARY_HEADER);
     if (freeMemory > 0 && [file length] + MEMORY_RESERVE > freeMemory)
-        return [self failWith:RemoteCalculatorErrorNoMemory error:error];
-    NSString *restore = [self prepareTransferAsBinary:binary error:error];
-    if (nil == restore)
-        return NO;
-    const BOOL sent = [client sendFile:file name:HpTextFromString(name) progress:progress error:error];
-    [self run:restore error:NULL];
-    return sent && (!binary || [self checkFile:file name:name error:error]);
+        return [self failWith:CalculatorErrorNoMemory error:error];
+    return [connection sendFile:file name:name progress:progress error:error]
+        && (!HasPrefix(file, BINARY_HEADER) || [self checkFile:file name:name error:error]);
 }
 
 // Without the characters that delimit objects or are operators, and not starting with a digit.

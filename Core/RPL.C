@@ -446,6 +446,15 @@ VOID RPL_Replace(DWORD n)
 	return;
 }
 
+VOID RPL_Pop(UINT l)
+{
+	if (l > RPL_Depth()) l = RPL_Depth();
+
+	Write5(DSKTOP,Read5(DSKTOP) + l * 5);		// remove stack level entries
+	Write5(AVMEM,Read5(AVMEM) + l);			// and give back their memory
+	return;
+}
+
 VOID RPL_Push(UINT l,DWORD n)
 {
 	UINT  i;

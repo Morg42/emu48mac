@@ -5,8 +5,9 @@
 
 #import "TransferWindowController.h"
 #import "folderplace.h"
-#import "remotecalc.h"
+#import "emulatedconnection.h"
 #import "serial.h"
+#import "serverconnection.h"
 
 #define WINDOW_WIDTH    820
 #define WINDOW_HEIGHT   480
@@ -22,6 +23,11 @@ static NSString * const kFolderSetting = @"TransferFolder";
     return [NSButton buttonWithTitle:title target:self action:action];
 }
 
+- (void)addPlace:(NSString *)title action:(SEL)action
+{
+    [[[placeMenu menu] addItemWithTitle:title action:action keyEquivalent:@""] setTarget: self];
+}
+
 - (id)init
 {
     NSWindow *window = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT)
@@ -31,10 +37,15 @@ static NSString * const kFolderSetting = @"TransferFolder";
     if (self)
     {
         queue = dispatch_queue_create("emu48.transfer", DISPATCH_QUEUE_SERIAL);
+        placeMenu = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+        [self addPlace:NSLocalizedString(@"Mac Folder",@"") action:@selector(showFolder:)];
+        [self addPlace:NSLocalizedString(@"Emulated Calculator",@"") action:@selector(showEmulator:)];
+        [[placeMenu menu] addItem: [NSMenuItem separatorItem]];
+        [self addPlace:NSLocalizedString(@"Choose Folder\u2026",@"") action:@selector(chooseFolder:)];
         connectButton = [[self buttonWithTitle:NSLocalizedString(@"Disconnect",@"") action:@selector(toggleConnection:)] retain];
-        folderPane = [[TransferPane alloc] initWithDelegate:self button:[self buttonWithTitle:NSLocalizedString(@"Choose\u2026",@"") action:@selector(chooseFolder:)]];
+        localPane = [[TransferPane alloc] initWithDelegate:self button:placeMenu];
         calculatorPane = [[TransferPane alloc] initWithDelegate:self button:connectButton];
-        activePane = folderPane;
+        activePane = localPane;
         actionButtons = [@[
             [self buttonWithTitle:NSLocalizedString(@"Copy (F5)",@"") action:@selector(copySelection:)],
             [self buttonWithTitle:NSLocalizedString(@"New Directory (F7)",@"") action:@selector(makeDirectory:)],
@@ -50,7 +61,7 @@ static NSString * const kFolderSetting = @"TransferFolder";
         [status setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
         [status setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
 
-        NSStackView *panes = [NSStackView stackViewWithViews: @[[folderPane view], [calculatorPane view]]];
+        NSStackView *panes = [NSStackView stackViewWithViews: @[[localPane view], [calculatorPane view]]];
         [panes setDistribution: NSStackViewDistributionFillEqually];
         [panes setSpacing: MARGIN];
         NSStackView *actions = [NSStackView stackViewWithViews: actionButtons];
@@ -71,29 +82,27 @@ static NSString * const kFolderSetting = @"TransferFolder";
         [window setReleasedWhenClosed: NO];
         [window setRestorable: NO];
         [window setDelegate: self];
-        [window setInitialFirstResponder: [folderPane table]];
-        [[folderPane table] setNextKeyView: [calculatorPane table]];
-        [[calculatorPane table] setNextKeyView: [folderPane table]];
+        [window setInitialFirstResponder: [localPane table]];
+        [[localPane table] setNextKeyView: [calculatorPane table]];
+        [[calculatorPane table] setNextKeyView: [localPane table]];
         [window center];
         [self setWindowFrameAutosaveName: @"TransferWindow"];
 
         [calculatorPane setHint: NSLocalizedString(@"Choose the port of the cable under Calc > Serial Port and run SERVER on the calculator. Then click Connect.",@"")];
         [calculatorPane setPlace: nil];
-        NSString *folder = [[NSUserDefaults standardUserDefaults] stringForKey: kFolderSetting];
-        BOOL isFolder = NO;
-        if (![[NSFileManager defaultManager] fileExistsAtPath:folder ? folder : @"" isDirectory:&isFolder] || !isFolder)
-            folder = NSHomeDirectory();
-        [folderPane setPlace: [[[FolderPlace alloc] initWithFolder: folder] autorelease]];
+        [localPane setHint: NSLocalizedString(@"The emulated calculator has to be open, switched on and idle.",@"")];
+        [localPane setPlace: [[[FolderPlace alloc] initWithFolder: [self lastFolder]] autorelease]];
         [self updateControls];
-        [self loadPane:folderPane selecting:nil];
+        [self loadPane:localPane selecting:nil];
     }
     return self;
 }
 
 - (void)dealloc
 {
-    [folderPane release];
+    [localPane release];
     [calculatorPane release];
+    [placeMenu release];
     [connectButton release];
     [actionButtons release];
     [cancelButton release];
@@ -103,11 +112,20 @@ static NSString * const kFolderSetting = @"TransferFolder";
     [super dealloc];
 }
 
-- (TransferPane *)folderPane { return folderPane; }
+- (TransferPane *)localPane { return localPane; }
 - (TransferPane *)calculatorPane { return calculatorPane; }
 - (BOOL)isBusy { return busy; }
 
-- (TransferPane *)otherPane:(TransferPane *)pane { return pane == folderPane ? calculatorPane : folderPane; }
+static BOOL IsFolder(TransferPane *pane) { return [(id)[pane place] isKindOfClass: [FolderPlace class]]; }
+
+- (NSString *)lastFolder
+{
+    NSString *folder = [[NSUserDefaults standardUserDefaults] stringForKey: kFolderSetting];
+    BOOL isFolder = NO;
+    return folder && [[NSFileManager defaultManager] fileExistsAtPath:folder isDirectory:&isFolder] && isFolder ? folder : NSHomeDirectory();
+}
+
+- (TransferPane *)otherPane:(TransferPane *)pane { return pane == localPane ? calculatorPane : localPane; }
 
 - (void)updateControls
 {
@@ -119,26 +137,36 @@ static NSString * const kFolderSetting = @"TransferFolder";
         [actionButtons[i] setEnabled: !busy && enabled[i]];
     [connectButton setTitle: connected ? NSLocalizedString(@"Disconnect",@"") : NSLocalizedString(@"Connect",@"")];
     [connectButton setEnabled: !busy];
+    [placeMenu setEnabled: !busy];
+    [placeMenu selectItemAtIndex: IsFolder(localPane) ? 0 : 1];
     [cancelButton setHidden: !busy];
 }
 
 
 #pragma mark Messages
 
+- (NSString *)textForCalculatorError:(NSError *)error
+{
+    switch ((CalculatorErrorCode)[error code])
+    {
+        case CalculatorErrorRefused:     return [NSString stringWithFormat: NSLocalizedString(@"The calculator reports: %@",@""), [error localizedDescription]];
+        case CalculatorErrorDamaged:     return NSLocalizedString(@"The copy differs from the original. Try again.",@"");
+        case CalculatorErrorUnreadable:  return NSLocalizedString(@"This is not in a form that can be read.",@"");
+        case CalculatorErrorNoMemory:    return NSLocalizedString(@"The calculator does not have enough free memory.",@"");
+        case CalculatorErrorNoDirectory: return NSLocalizedString(@"The directory does not exist any more.",@"");
+        case CalculatorErrorBusy:        return NSLocalizedString(@"The emulated calculator has to be open and idle.",@"");
+    }
+    return [error localizedDescription];
+}
+
 - (NSString *)textForError:(NSError *)error
 {
+    if ([[error domain] isEqualToString: CalculatorErrorDomain])
+        return [self textForCalculatorError: error];
     if ([[error domain] isEqualToString: KermitErrorDomain] && KermitErrorNoAnswer == [error code])
         return NSLocalizedString(@"The calculator does not answer. Check the cable, and that it runs SERVER at 9600 baud over the wire.",@"");
     if ([[error domain] isEqualToString: KermitErrorDomain] && KermitErrorRefused == [error code])
         return [NSString stringWithFormat: NSLocalizedString(@"The calculator reports: %@",@""), [error localizedDescription]];
-    if ([[error domain] isEqualToString: RemoteCalculatorErrorDomain] && RemoteCalculatorErrorDamaged == [error code])
-        return NSLocalizedString(@"The copy differs from the original. Try again.",@"");
-    if ([[error domain] isEqualToString: RemoteCalculatorErrorDomain] && RemoteCalculatorErrorUnreadable == [error code])
-        return NSLocalizedString(@"The answer of the calculator could not be understood.",@"");
-    if ([[error domain] isEqualToString: RemoteCalculatorErrorDomain] && RemoteCalculatorErrorNoMemory == [error code])
-        return NSLocalizedString(@"The calculator does not have enough free memory.",@"");
-    if ([[error domain] isEqualToString: RemoteCalculatorErrorDomain] && RemoteCalculatorErrorNoDirectory == [error code])
-        return NSLocalizedString(@"The directory does not exist any more.",@"");
     if ([[error domain] isEqualToString: NSPOSIXErrorDomain] && EBUSY == [error code])
         return NSLocalizedString(@"Another program uses the serial port.",@"");
     return [error localizedDescription];
@@ -258,11 +286,11 @@ static NSString * const kFolderSetting = @"TransferFolder";
             [pane showItems:[items autorelease] path:[place path]];
         if (items && name)
             [pane selectItemNamed: name];
-        if (pane == folderPane && items)
+        if (items && [(id)place isKindOfClass: [FolderPlace class]])
             [[NSUserDefaults standardUserDefaults] setObject:[(FolderPlace *)place folder] forKey:kFolderSetting];
-        if (pane == calculatorPane && items)
-            [status setStringValue: [NSString stringWithFormat: NSLocalizedString(@"%@ bytes free in the calculator",@""),
-                [NSNumberFormatter localizedStringFromNumber:@([(RemoteCalculator *)place freeMemory]) numberStyle:NSNumberFormatterDecimalStyle]]];
+        else if (items)
+            [status setStringValue: [NSString stringWithFormat: NSLocalizedString(@"%@ bytes free in this calculator",@""),
+                [NSNumberFormatter localizedStringFromNumber:@([(CalculatorPlace *)place freeMemory]) numberStyle:NSNumberFormatterDecimalStyle]]];
         if (nil == items)
             [self showError:error title:NSLocalizedString(@"Cannot read the directory",@"")];
     }];
@@ -290,14 +318,14 @@ static NSString * const kFolderSetting = @"TransferFolder";
                   title:NSLocalizedString(@"No serial port",@"")];
         return;
     }
-    __block RemoteCalculator *calculator = nil;
+    __block CalculatorPlace *calculator = nil;
     [self perform:NSLocalizedString(@"Connecting\u2026",@"") work:^NSError *{
         NSError *error = nil;
         BorrowSerialDevice(device);
         SerialLink *link = [[[SerialLink alloc] initWithDevice:device baudRate:BAUD_RATE error:&error] autorelease];
         if (nil == link)
             return error;
-        calculator = [[RemoteCalculator alloc] initWithLink: link];
+        calculator = [[CalculatorPlace alloc] initWithConnection: [[[ServerConnection alloc] initWithLink: link] autorelease]];
         return [calculator connectWithError: &error] ? nil : error;
     } completion:^(NSError *error) {
         if (error)
@@ -315,9 +343,9 @@ static NSString * const kFolderSetting = @"TransferFolder";
 
 - (void)disconnect
 {
-    RemoteCalculator *calculator = (RemoteCalculator *)[calculatorPane place];
+    CalculatorPlace *calculator = (CalculatorPlace *)[calculatorPane place];
     [self perform:NSLocalizedString(@"Disconnecting\u2026",@"") work:^NSError *{
-        [calculator closeAndFinishServer:YES error:NULL];
+        [calculator disconnect];
         return nil;
     } completion:^(NSError *error) {
         [calculatorPane setPlace: nil];
@@ -377,7 +405,7 @@ static NSString * const kFolderSetting = @"TransferFolder";
         }
         NSString *name = item.name;
         NSData *file = [contents autorelease];
-        if (target == folderPane)
+        if (IsFolder(target))
             file = [self macContents:file name:&name];
         [self writeContents:file name:name to:target completion:^(NSString *writtenName) {
             if (writtenName)
@@ -394,7 +422,7 @@ static NSString * const kFolderSetting = @"TransferFolder";
 {
     id<TransferPlace> place = [target place];
     NSString *valid = [place validNameForName: name];
-    if (target == calculatorPane && ![valid isEqualToString: [name stringByDeletingPathExtension]])
+    if (!IsFolder(target) && ![valid isEqualToString: [name stringByDeletingPathExtension]])
         valid = [self askForName:[NSString stringWithFormat: NSLocalizedString(@"Name of \u201C%@\u201D in the calculator",@""), name]
                             info:NSLocalizedString(@"The HP 48 does not accept all characters in names.",@"") proposal:valid];
     if (nil == valid)
@@ -424,7 +452,7 @@ static NSString * const kFolderSetting = @"TransferFolder";
     if (busy || 0 == [items count] || nil == [target place])
         return;
     // A directory of the calculator is an object, but a folder of the Mac is no file.
-    if (target == calculatorPane && [[items valueForKey: @"isDirectory"] containsObject: @YES])
+    if (!IsFolder(target) && [(id)source isKindOfClass: [FolderPlace class]] && [[items valueForKey: @"isDirectory"] containsObject: @YES])
     {
         [self showError:[NSError errorWithDomain:NSCocoaErrorDomain code:0 userInfo:@{NSLocalizedDescriptionKey: NSLocalizedString(@"Open the folder and select the files in it.",@"")}]
                   title:NSLocalizedString(@"Folders cannot be copied to the calculator",@"")];
@@ -469,7 +497,7 @@ static NSString * const kFolderSetting = @"TransferFolder";
     if (busy || 0 == [items count])
         return;
     NSString *names = [[items valueForKey: @"name"] componentsJoinedByString: @", "];
-    NSString *info = pane == folderPane ? NSLocalizedString(@"It goes to the Trash.",@"") : NSLocalizedString(@"This cannot be undone. A directory is deleted with everything in it.",@"");
+    NSString *info = IsFolder(pane) ? NSLocalizedString(@"It goes to the Trash.",@"") : NSLocalizedString(@"This cannot be undone. A directory is deleted with everything in it.",@"");
     if (![self confirm:[NSString stringWithFormat: NSLocalizedString(@"Delete %@?",@""), names] info:info button:NSLocalizedString(@"Delete",@"")])
         return;
     [self perform:NSLocalizedString(@"Deleting\u2026",@"") work:^NSError *{
@@ -501,9 +529,29 @@ static NSString * const kFolderSetting = @"TransferFolder";
     [panel setCanChooseFiles: NO];
     [panel setCanChooseDirectories: YES];
     [panel setCanCreateDirectories: YES];
-    [panel setDirectoryURL: [NSURL fileURLWithPath: [(FolderPlace *)[folderPane place] folder]]];
+    [panel setDirectoryURL: [NSURL fileURLWithPath: [self lastFolder]]];
     if (NSModalResponseOK == [panel runModal])
-        [self loadPane:folderPane path:[[[panel URL] path] pathComponents] selecting:nil];
+        [self showPlace: [[[FolderPlace alloc] initWithFolder: [[panel URL] path]] autorelease]];
+    [self updateControls];
+}
+
+- (void)showPlace:(id<TransferPlace>)place
+{
+    [localPane setPlace: nil];
+    [localPane setPlace: place];
+    [self loadPane:localPane selecting:nil];
+}
+
+- (IBAction)showFolder:(id)sender
+{
+    if (!busy)
+        [self showPlace: [[[FolderPlace alloc] initWithFolder: [self lastFolder]] autorelease]];
+}
+
+- (IBAction)showEmulator:(id)sender
+{
+    if (!busy)
+        [self showPlace: [[[CalculatorPlace alloc] initWithConnection: [[[EmulatedConnection alloc] init] autorelease]] autorelease]];
 }
 
 
@@ -536,7 +584,7 @@ static NSString * const kFolderSetting = @"TransferFolder";
     FolderPlace *folder = [[[FolderPlace alloc] initWithFolder: [[files[0] path] stringByDeletingLastPathComponent]] autorelease];
     NSArray *names = [files valueForKey: @"lastPathComponent"];
     NSArray *items = [[folder itemsWithError: NULL] filteredArrayUsingPredicate: [NSPredicate predicateWithFormat: @"name IN %@", names]];
-    if (pane == folderPane && [[folder path] isEqualToArray: [[folderPane place] path]])
+    if (IsFolder(pane) && [[folder path] isEqualToArray: [[localPane place] path]])
         return;
     [self copyItems:items from:folder to:pane];
 }

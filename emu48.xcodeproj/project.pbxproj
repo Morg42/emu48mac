@@ -16,8 +16,10 @@
 		CE48AA102F00000100E48001 /* redeye.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA0F2F00000100E48001 /* redeye.m */; };
 		CE48AA232F00000100E48001 /* seriallink.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA222F00000100E48001 /* seriallink.m */; };
 		CE48AA262F00000100E48001 /* kermit.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA252F00000100E48001 /* kermit.m */; };
-		CE48AA2A2F00000100E48001 /* remotecalc.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA292F00000100E48001 /* remotecalc.m */; };
+		CE48AA2A2F00000100E48001 /* calcplace.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA292F00000100E48001 /* calcplace.m */; };
 		CE48AA332F00000100E48001 /* folderplace.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA322F00000100E48001 /* folderplace.m */; };
+		CE48AA522F00000100E48001 /* serverconnection.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA512F00000100E48001 /* serverconnection.m */; };
+		CE48AA552F00000100E48001 /* emulatedconnection.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA542F00000100E48001 /* emulatedconnection.m */; };
 		CE48AA122F00000100E48001 /* printer.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA112F00000100E48001 /* printer.m */; };
 		CE48AA0E2F00000100E48001 /* lowbat.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA0D2F00000100E48001 /* lowbat.m */; };
 		CE48AA0C2F00000100E48001 /* chipsetfile.m in Sources */ = {isa = PBXBuildFile; fileRef = CE48AA0B2F00000100E48001 /* chipsetfile.m */; };
@@ -123,10 +125,15 @@
 		CE48AA242F00000100E48001 /* kermit.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = kermit.h; sourceTree = "<group>"; };
 		CE48AA252F00000100E48001 /* kermit.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = kermit.m; sourceTree = "<group>"; };
 		CE48AA272F00000100E48001 /* transferplace.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = transferplace.h; sourceTree = "<group>"; };
-		CE48AA282F00000100E48001 /* remotecalc.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = remotecalc.h; sourceTree = "<group>"; };
-		CE48AA292F00000100E48001 /* remotecalc.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = remotecalc.m; sourceTree = "<group>"; };
+		CE48AA282F00000100E48001 /* calcplace.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = calcplace.h; sourceTree = "<group>"; };
+		CE48AA292F00000100E48001 /* calcplace.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = calcplace.m; sourceTree = "<group>"; };
 		CE48AA312F00000100E48001 /* folderplace.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = folderplace.h; sourceTree = "<group>"; };
 		CE48AA322F00000100E48001 /* folderplace.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = folderplace.m; sourceTree = "<group>"; };
+		CE48AA502F00000100E48001 /* serverconnection.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = serverconnection.h; sourceTree = "<group>"; };
+		CE48AA512F00000100E48001 /* serverconnection.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = serverconnection.m; sourceTree = "<group>"; };
+		CE48AA532F00000100E48001 /* emulatedconnection.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = emulatedconnection.h; sourceTree = "<group>"; };
+		CE48AA542F00000100E48001 /* emulatedconnection.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = emulatedconnection.m; sourceTree = "<group>"; };
+		CE48AA562F00000100E48001 /* rpldefs.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = rpldefs.h; sourceTree = "<group>"; };
 		CE48AA112F00000100E48001 /* printer.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = printer.m; sourceTree = "<group>"; };
 		CE48AA0D2F00000100E48001 /* lowbat.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = lowbat.m; sourceTree = "<group>"; };
 		CE48AA0B2F00000100E48001 /* chipsetfile.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = chipsetfile.m; sourceTree = "<group>"; };
@@ -433,10 +440,15 @@
 				CE48AA242F00000100E48001 /* kermit.h */,
 				CE48AA252F00000100E48001 /* kermit.m */,
 				CE48AA272F00000100E48001 /* transferplace.h */,
-				CE48AA282F00000100E48001 /* remotecalc.h */,
-				CE48AA292F00000100E48001 /* remotecalc.m */,
+				CE48AA282F00000100E48001 /* calcplace.h */,
+				CE48AA292F00000100E48001 /* calcplace.m */,
 				CE48AA312F00000100E48001 /* folderplace.h */,
 				CE48AA322F00000100E48001 /* folderplace.m */,
+				CE48AA502F00000100E48001 /* serverconnection.h */,
+				CE48AA512F00000100E48001 /* serverconnection.m */,
+				CE48AA532F00000100E48001 /* emulatedconnection.h */,
+				CE48AA542F00000100E48001 /* emulatedconnection.m */,
+				CE48AA562F00000100E48001 /* rpldefs.h */,
 				CE48AA112F00000100E48001 /* printer.m */,
 				CE48AA0F2F00000100E48001 /* redeye.m */,
 				CE48AA052F00000100E48001 /* hptext.m */,
@@ -624,8 +636,10 @@
 				CE48AA0E2F00000100E48001 /* lowbat.m in Sources */,
 				CE48AA232F00000100E48001 /* seriallink.m in Sources */,
 				CE48AA262F00000100E48001 /* kermit.m in Sources */,
-				CE48AA2A2F00000100E48001 /* remotecalc.m in Sources */,
+				CE48AA2A2F00000100E48001 /* calcplace.m in Sources */,
 				CE48AA332F00000100E48001 /* folderplace.m in Sources */,
+				CE48AA522F00000100E48001 /* serverconnection.m in Sources */,
+				CE48AA552F00000100E48001 /* emulatedconnection.m in Sources */,
 				CE48AA122F00000100E48001 /* printer.m in Sources */,
 				CE48AA102F00000100E48001 /* redeye.m in Sources */,
 				CE48AA062F00000100E48001 /* hptext.m in Sources */,

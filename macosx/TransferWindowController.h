@@ -2,8 +2,8 @@
 //  TransferWindowController.h
 //  emu48
 //
-//  Copies files between a folder of the Mac and a real HP 48GX in SERVER mode at
-//  the port chosen under Calc > Serial Port.
+//  Copies files between a real HP 48GX in SERVER mode at the port chosen under
+//  Calc > Serial Port, and a folder of the Mac or the emulated calculator.
 //
 
 #import <Cocoa/Cocoa.h>
@@ -11,9 +11,10 @@
 
 @interface TransferWindowController : NSWindowController <TransferPaneDelegate, NSWindowDelegate>
 {
-    TransferPane        *folderPane;
+    TransferPane        *localPane;         // a folder of the Mac or the emulated calculator
     TransferPane        *calculatorPane;
     TransferPane        *activePane;        // one of both: the source of a copy
+    NSPopUpButton       *placeMenu;         // what localPane shows
     NSButton            *connectButton;
     NSArray<NSButton *> *actionButtons;
     NSButton            *cancelButton;
@@ -23,7 +24,7 @@
     BOOL                 busy;
     BOOL                 cancelled;
 }
-- (TransferPane *)folderPane;
+- (TransferPane *)localPane;
 - (TransferPane *)calculatorPane;
 
 // The copy goes from the pane used last to the other one.
@@ -33,6 +34,8 @@
 - (IBAction)refresh:(id)sender;
 - (IBAction)cancel:(id)sender;
 - (IBAction)chooseFolder:(id)sender;
+- (IBAction)showFolder:(id)sender;
+- (IBAction)showEmulator:(id)sender;
 // Connects, or ends the SERVER mode of the calculator and frees the port.
 - (IBAction)toggleConnection:(id)sender;
 @end

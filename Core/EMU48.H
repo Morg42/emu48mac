@@ -336,6 +336,7 @@ extern DWORD   RPL_CreateTemp(DWORD l,BOOL bGarbageCol);
 extern UINT    RPL_Depth(VOID);
 extern DWORD   RPL_Pick(UINT l);
 extern VOID    RPL_Replace(DWORD n);
+extern VOID    RPL_Pop(UINT l);
 extern VOID    RPL_Push(UINT l,DWORD n);
 
 // External.c

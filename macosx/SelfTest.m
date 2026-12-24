@@ -42,6 +42,9 @@
 //    kermitsend, kermitreceive  transfer a variable between two calculators
 //    transfer  copy files between the Mac and a calculator in SERVER mode
 //    transferwindow  the same with the window; its alerts get the first button
+//    emulatedplace  the checks of "transfer" without a cable
+//    emulatortoserver, server  copy between the emulated calculator and another
+//              one with the window
 //    lendport  let the Mac use the port that the calculator has open
 //    card      create a memory card, attach it and store a number on it
 //    cardimport  use the cards of an m48 document and a packed image
@@ -78,7 +81,8 @@
 #import "SkinImporter.h"
 #import "TransferWindowController.h"
 #import "printer.h"
-#import "remotecalc.h"
+#import "emulatedconnection.h"
+#import "serverconnection.h"
 #import "serial.h"
 #import "sound.h"
 #import "stack.h"
@@ -1417,21 +1421,27 @@ static NSData *Latin1(NSString *text)
     return [text dataUsingEncoding: NSISOLatin1StringEncoding];
 }
 
-// The calculator is the server, and the Mac is at the other end of its serial cable.
-static void RunTransfer(void)
+// Leaves numbers on the stack, unusual flags and a directory with many variables. The
+// calculator runs command at the end.
+static void PrepareCalculator(NSString *command)
 {
-    if (!CheckOpened())
-        return;
-    DeclineMemoryRecovery();
-    Paste(@"\u00AB 'MANY' CRDIR MANY 1 120 FOR i i \"V\" i 1000 + \u2192STR + OBJ\u2192 STO NEXT HOME 11 22 1 'A' STO 2 FIX -51 SF SERVER 33 \u00BB");
+    Paste([NSString stringWithFormat: @"\u00AB 'MANY' CRDIR MANY 1 120 FOR i i \"V\" i 1000 + \u2192STR + OBJ\u2192 STO NEXT HOME 11 22 1 'A' STO 2 FIX -51 SF %@ \u00BB", command]);
     Tap(kKeyEval);
     [NSThread sleepForTimeInterval: 4];
+}
 
+static void CheckUserFlags(void)
+{
+    NSString *flags = RunProgram(@"\u00AB -35 FS? -36 FS? OR 1 2 / + \u2192STR \u00BB");
+    Check([flags isEqualToString: @"0,50"], @"flags of the user", flags);
+}
+
+// Everything a place can do. Only a slow one can be interrupted.
+static BOOL CheckCalculatorPlace(CalculatorPlace *calc, BOOL isSlow)
+{
     NSError *error = nil;
-    SerialLink *link = [[[SerialLink alloc] initWithDevice:[[NSUserDefaults standardUserDefaults] stringForKey: @"TransferPort"] baudRate:9600 error:&error] autorelease];
-    RemoteCalculator *calc = [[[RemoteCalculator alloc] initWithLink: link] autorelease];
     if (!Check([calc connectWithError: &error], @"connect", [error description]))
-        return;
+        return NO;
     Check([[calc path] isEqualToArray: @[@"HOME"]], @"path", [[calc path] description]);
 
     Check([calc makeDirectory:@"D1" error:&error] && [calc changeToPath:@[@"HOME", @"D1"] error:&error], @"new directory", [error description]);
@@ -1463,7 +1473,7 @@ static void RunTransfer(void)
         Check([back length] >= 8 && [[back subdataWithRange: NSMakeRange(8, [back length] < 8 ? 0 : [back length] - 8)] isEqualToData: [binary subdataWithRange: NSMakeRange(8, [binary length] - 8)]],
               @"fetch the binary object", [NSString stringWithFormat: @"%lu bytes, %@", (unsigned long)[back length], error]);
         error = nil;
-        Check(nil == [calc contentsOfItem:items[2] progress:^BOOL(NSUInteger done) { return done < 500; } error:&error] && KermitErrorCancelled == [error code], @"cancel", [error description]);
+        Check(!isSlow || (nil == [calc contentsOfItem:items[2] progress:^BOOL(NSUInteger done) { return done < 500; } error:&error] && KermitErrorCancelled == [error code]), @"cancel", [error description]);
         Check([calc removeItem:items[1] error:&error] && 2 == [[calc itemsWithError: &error] count], @"delete", [error description]);
     }
     // Many variables, and a path that is longer than a line of the calculator's answers.
@@ -1481,16 +1491,63 @@ static void RunTransfer(void)
     items = [calc changeToPath:@[@"HOME", @"MANY"] error:&error] ? [calc itemsWithError: &error] : nil;
     Check(120 == [items count] && [[items[0] name] isEqualToString: @"V1120"], @"many variables", [NSString stringWithFormat: @"%lu %@", (unsigned long)[items count], error]);
     error = nil;
-    Check(![calc changeToPath:@[@"HOME", @"NOPE"] error:&error] && RemoteCalculatorErrorNoDirectory == [error code], @"no such directory", [error description]);
+    Check(![calc changeToPath:@[@"HOME", @"NOPE"] error:&error] && CalculatorErrorNoDirectory == [error code], @"no such directory", [error description]);
     error = nil;
-    Check(![calc writeContents:binary name:@"BIN" progress:nil error:&error] && KermitErrorRefused == [error code], @"name of a command", [error description]);
+    Check(![calc writeContents:binary name:@"BIN" progress:nil error:&error] && (KermitErrorRefused == [error code] || CalculatorErrorRefused == [error code]), @"name of a command", [error description]);
     Check([[calc validNameForName: @"2nd-file v2.lib"] isEqualToString: @"F2ndfilev2"], @"valid name", [calc validNameForName: @"2nd-file v2.lib"]);
-    Check([calc changeToPath:@[@"HOME"] error:&error] && [calc closeAndFinishServer:YES error:&error], @"end of the server", [error description]);
-    Check(WaitForStack(33, 22), @"stack of the user", StackDescription());
-    NSString *flags = RunProgram(@"\u00AB -35 FS? -36 FS? OR 1 2 / + \u2192STR \u00BB");
-    Check([flags isEqualToString: @"0,50"], @"flags of the user", flags);
+    Check([calc changeToPath:@[@"HOME"] error:&error] , @"back to HOME", [error description]);
+    return YES;
 }
 
+// The calculator is the server, and the Mac is at the other end of its serial cable.
+static void RunTransfer(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    PrepareCalculator(@"SERVER 33");
+    NSError *error = nil;
+    SerialLink *link = [[[SerialLink alloc] initWithDevice:[[NSUserDefaults standardUserDefaults] stringForKey: @"TransferPort"] baudRate:9600 error:&error] autorelease];
+    CalculatorPlace *calc = [[[CalculatorPlace alloc] initWithConnection: [[[ServerConnection alloc] initWithLink: link] autorelease]] autorelease];
+    if (!CheckCalculatorPlace(calc, YES))
+        return;
+    [calc disconnect];
+    Check(WaitForStack(33, 22), @"stack of the user", StackDescription());
+    CheckUserFlags();
+}
+
+static void RunEmulatedPlace(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    PrepareCalculator(@"-62 SF 33");
+    CalculatorPlace *calc = [[[CalculatorPlace alloc] initWithConnection: [[[EmulatedConnection alloc] init] autorelease]] autorelease];
+    if (!CheckCalculatorPlace(calc, NO))
+        return;
+    Check(WaitForStack(33, 22), @"stack of the user", StackDescription());
+    __block BOOL userMode = NO;
+    RunInEventLoop(^{ userMode = RPL_GetSystemFlag(62); RPL_SetSystemFlag(62, FALSE); });
+    Check(userMode, @"user mode", @"it is off");
+    CheckUserFlags();
+
+    // A program goes on running, and finishes.
+    Paste(@"\u00AB 1 8 START 1 WAIT NEXT 55 \u00BB");
+    Tap(kKeyEval);
+    [NSThread sleepForTimeInterval: 0.5];
+    NSError *busy = nil;
+    Check(![calc connectWithError: &busy] && CalculatorErrorBusy == [busy code], @"running program", [busy description]);
+    Check(WaitForStack(55, NAN), @"end of the program", StackDescription());
+
+    // Switched off, it is switched on.
+    Tap(kKeyRightShift);
+    Tap(kKeyOn);
+    WaitForDisplay(NO);
+    WaitUntilIdle();
+    NSError *error = nil;
+    NSArray *items = [calc itemsWithError: &error];
+    Check([items count] > 0, @"calculator that was off", [error description]);
+}
 
 static NSString *Names(TransferPane *pane)
 {
@@ -1542,7 +1599,7 @@ static void RunTransferWindow(void)
         window = [[TransferWindowController alloc] init];
         [window showWindow: nil];
     });
-    TransferPane *mac = [window folderPane], *calc = [window calculatorPane];
+    TransferPane *mac = [window localPane], *calc = [window calculatorPane];
     Check(RunInWindow(window, 5, ^{}) && [Names(mac) isEqualToString: @"Inner my notes.txt ZEROS.bin"], @"folder of the Mac", Names(mac));
     CheckInvisible();
     Check(RunInWindow(window, 20, ^{ [window toggleConnection: nil]; }) && [Names(calc) hasSuffix: @"DIR1 NOTE LST"], @"connect", [Names(calc) stringByAppendingFormat: @" %@", gExpectedAlert]);
@@ -1565,19 +1622,51 @@ static void RunTransferWindow(void)
     RunInWindow(window, 20, ^{ [window pane:calc openPath:@[@"HOME"]]; });
     Check(RunInWindow(window, 20, ^{ Select(window, calc, @"LST"); [window deleteSelection: nil]; }) && [Names(calc) isEqualToString: @"mynotes IOPAR DIR1 NOTE"], @"delete", [Names(calc) stringByAppendingFormat: @" %@", gExpectedAlert]);
 
-    NSString *picture = [[[NSProcessInfo processInfo] environment] objectForKey: @"PICTURE"];
-    if (picture)
-        RunInEventLoop(^{
-            [[window window] setAppearance: [NSAppearance appearanceNamed: NSAppearanceNameAqua]];
-            NSView *view = [[window window] contentView];
-            NSBitmapImageRep *image = [view bitmapImageRepForCachingDisplayInRect: [view bounds]];
-            [view cacheDisplayInRect:[view bounds] toBitmapImageRep:image];
-            [[image representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:picture atomically:YES];
-        });
     Check(RunInWindow(window, 20, ^{ [window toggleConnection: nil]; }) && nil == [calc place], @"disconnect", Names(calc));
     Check(WaitForStack(33, NAN), @"end of the server", StackDescription());
 }
 
+
+// The other calculator of the next scenario.
+static void RunServer(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    Paste(@"\u00AB { 5 6 } 'OTHER' STO SERVER GIFT 77 \u00BB");
+    Tap(kKeyEval);
+    BOOL done = NO;
+    int i;
+    for (i = 0; i < 8 && !done; ++i)
+        done = WaitForStack(77, NAN);
+    Check(done && WaitForStack(77, 42), @"the copy arrived in the other calculator", StackDescription());
+}
+
+// Copies between the emulated calculator and one at the cable, whose port the emulated one
+// has open.
+static void RunEmulatorToServer(void)
+{
+    if (!CheckOpened())
+        return;
+    DeclineMemoryRecovery();
+    RunProgram(@"\u00AB 42 'GIFT' STO OPENIO \u00BB");
+    [NSThread sleepForTimeInterval: 1];
+    __block TransferWindowController *window = nil;
+    RunInWindow(nil, 0, ^{ window = [[TransferWindowController alloc] init]; });
+    TransferPane *emulated = [window localPane], *calc = [window calculatorPane];
+    RunInWindow(window, 5, ^{});
+    Check(RunInWindow(window, 20, ^{ [window showEmulator: nil]; }) && [Names(emulated) containsString: @"GIFT"], @"the emulated calculator in the window", [Names(emulated) stringByAppendingFormat: @" %@", gExpectedAlert]);
+    Check(RunInWindow(window, 30, ^{ [window toggleConnection: nil]; }) && [Names(calc) containsString: @"OTHER"], @"both calculators", [Names(calc) stringByAppendingFormat: @" %@", gExpectedAlert]);
+    Select(window, emulated, @"GIFT");
+    Check(RunInWindow(window, 30, ^{ [window copySelection: nil]; }) && [Names(calc) containsString: @"GIFT"], @"copy to the other calculator", [Names(calc) stringByAppendingFormat: @" %@", gExpectedAlert]);
+    Select(window, calc, @"OTHER");
+    Check(RunInWindow(window, 30, ^{ [window copySelection: nil]; }) && [Names(emulated) containsString: @"OTHER"], @"copy from the other calculator", [Names(emulated) stringByAppendingFormat: @" %@", gExpectedAlert]);
+    RunInWindow(window, 20, ^{ [window toggleConnection: nil]; });
+    NSString *list = RunProgram(@"\u00AB OTHER OBJ\u2192 DROP + \u00BB");
+    Check([list isEqualToString: @"11"], @"the copy in the emulated calculator", list);
+    RunInWindow(window, 5, ^{ [window showFolder: nil]; });
+    Check([[emulated items] count] > 0 && ![Names(emulated) containsString: @"GIFT"], @"back to the folder", Names(emulated));
+}
 
 // What arrives at the other end of the cable within a second.
 static NSString *Arrived(SerialLink *link)
@@ -1944,7 +2033,7 @@ static void RunBlank(void)
 // Unexpected alerts become failed checks: nobody is there to answer them.
 + (void)interceptAlerts
 {
-    BOOL expected = [@[@"norom", @"firststart", @"badrom", @"badskin", @"foreigncard", @"transferwindow", @"lendport"] containsObject: [self scenario]];
+    BOOL expected = [@[@"norom", @"firststart", @"badrom", @"badskin", @"foreigncard", @"transferwindow", @"lendport", @"emulatortoserver"] containsObject: [self scenario]];
     Method show = class_getInstanceMethod([NSAlert class], @selector(runModal));
     method_setImplementation(show, imp_implementationWithBlock(^NSModalResponse(NSAlert *alert) {
         NSString *text = [NSString stringWithFormat: @"%@ %@", [alert messageText], [alert informativeText]];
@@ -2085,6 +2174,12 @@ static void RunBlank(void)
             RunTransferWindow();
         else if ([scenario isEqualToString: @"lendport"])
             RunLendPort();
+        else if ([scenario isEqualToString: @"emulatedplace"])
+            RunEmulatedPlace();
+        else if ([scenario isEqualToString: @"server"])
+            RunServer();
+        else if ([scenario isEqualToString: @"emulatortoserver"])
+            RunEmulatorToServer();
         else if ([scenario isEqualToString: @"card"])
             RunCard();
         else if ([scenario isEqualToString: @"cardimport"])

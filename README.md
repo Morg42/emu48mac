@@ -61,7 +61,9 @@ You can also open `emu48.xcodeproj` in Xcode and run the scheme Emu48.
 - To copy files between the Mac and a real HP 48GX, choose Calc > Transfer…, run
   `SERVER` on the calculator and click Connect. Strings become text files on the Mac and
   other objects `.hp` files. Text files become strings, unless they start with `%%HP:`.
-  A library arrives as a variable, which you then store in a port as usual.
+  A library arrives as a variable, which you then store in a port as usual. The menu on
+  the left side switches from the folder to the emulated calculator, to copy directly
+  between both calculators.
 - What the calculator prints appears in the window Calc > Printer. It waits after each
   line for a real printer; `0 DELAY` turns that off.
 - To add a skin made for Emu48, choose Calc > Import Skin… and select its KML file,
@@ -103,8 +105,9 @@ JEMAC skin.
 
 ## 1.69.0 (not released yet)
 
-* Add a window that copies files between the Mac and a real HP 48GX: Calc > Transfer…
-  It was tested with an emulated calculator, but not yet with a real one.
+* Add a window that copies files between a real HP 48GX and the Mac or the emulated
+  calculator: Calc > Transfer… It was tested between emulated calculators, but not yet
+  with a real one.
 
 ## 1.68.0 (2026-12-23)
 
